@@ -14,6 +14,7 @@ var ghost_bar: Sprite2D
 var ghost_wheel: Sprite2D
 var ghost_table: Sprite2D
 var ghost_bin: Sprite2D
+var model_sel := "rouillee"
 const DECO := ["bin", "plante", "statue"]
 const ITEMS := {
 	"machine": {"nom": "Machine Rouillée 777", "prix": 350.0},
@@ -163,6 +164,7 @@ func _process(_d: float) -> void:
 	valid = can_place(kind, tile)
 	var col := Color(0.55, 1.0, 0.6, 0.7) if valid else Color(1.0, 0.4, 0.4, 0.7)
 	if kind == "machine":
+		ghost.texture = UI.tex(Models.DATA[carried["ref"].model if carried != null else model_sel]["body"])
 		ghost.position = Vector2(tile.x * 32 + 16, tile.y * 32 + 29)
 		ghost.modulate = col
 	elif kind == "atm":
@@ -317,7 +319,7 @@ func _place_new() -> void:
 	if not valid:
 		UI.sfx("error")
 		return
-	var price: float = ITEMS[item]["prix"]
+	var price: float = Models.price(model_sel) if item == "machine" else float(ITEMS[item]["prix"])
 	if g.money < price:
 		UI.sfx("error")
 		g.msg("Pas assez de trésorerie (%s)." % Data.money(price), UI.RED)
@@ -381,11 +383,12 @@ func _place_new() -> void:
 			return
 		g.money -= price
 		g.put_machine(m, tile)
+		m.set_model(model_sel)
 		m.owned = true
 		m.set_state("idle")
 		m.refresh()
 		g.ob.amelioration = true
-		g.msg("Machine installée (-%d €)." % int(price), UI.GOLD_L)
+		g.msg("%s installée (-%d €)." % [Models.nom(model_sel), int(price)], UI.GOLD_L)
 	else:
 		if not g.pause_room.is_empty():
 			g.msg("Une seule Salle de Pause.", UI.DIM)
@@ -510,7 +513,7 @@ func _sell_at() -> void:
 		return
 	var m = g.machine_at(tile)
 	if m != null:
-		var v: float = ITEMS["machine"]["prix"] * RESELL
+		var v: float = m.paid * RESELL
 		g.money += v
 		g.solid.erase(m.tile)
 		m.owned = false

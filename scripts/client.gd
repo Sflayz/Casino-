@@ -238,6 +238,7 @@ func _play(dm: float) -> void:
 	var fr: Dictionary = Data.g("frustration")
 	var cl: Dictionary = Data.g("clients")
 	var mise_min: float = m["mise_min"]
+	var tour: float = float(m["tour_minutes"]) * Models.tour_x(machine.model) if machine != null else float(m["tour_minutes"])
 	turn_t += dm
 	soif = minf(100.0, soif + float(Data.g("bar.soif_par_heure")) / 60.0 * dm)
 	if g.puddles.size() > 0:
@@ -257,15 +258,15 @@ func _play(dm: float) -> void:
 	if not turn_active:
 		var mise0: float = maxf(mise_min, round(pct * mise_mult * budget / m["mise_pas"]) * m["mise_pas"])
 		pend_mise = minf(mise0, budget)
-		pend_mult = g.roll()
+		pend_mult = g.roll(machine.model)
 		pend_combo = Models.combo(machine.model, pend_mult, Data.rng)
 		machine.begin_turn(pend_combo)
 		turn_active = true
-	machine.turn_progress(turn_t / m["tour_minutes"])
-	if turn_t < m["tour_minutes"]:
+	machine.turn_progress(turn_t / tour)
+	if turn_t < tour:
 		_update_bubble()
 		return
-	turn_t -= m["tour_minutes"]
+	turn_t -= tour
 	turn_active = false
 	var mise: float = pend_mise
 	var mult: int = pend_mult
@@ -279,7 +280,7 @@ func _play(dm: float) -> void:
 	var pen_rtp: float = maxf(0.0, (m["rtp_ref"] - m["rtp"]) * 100.0) * fr["par_point_rtp"]
 	if mult == 0:
 		var fact := 1.5 if mise_min > 0.10 * budget0 else 1.0
-		bump((fr["par_perte"] + pen_rtp) * fact * k)
+		bump((Models.frust_perte(machine.model, float(fr["par_perte"])) + pen_rtp) * fact * k)
 		UI.sfx("lose", 1.0, -16.0)
 	elif mult >= 2:
 		frust = maxf(0.0, frust - g.reduction(mult))
@@ -287,7 +288,7 @@ func _play(dm: float) -> void:
 		depuis_gros = 0.0
 		gros += 1
 	else:
-		depuis_gros += m["tour_minutes"]
+		depuis_gros += tour
 	max_frust = maxf(max_frust, frust)
 	var raison := ""
 	if budget >= cl["sortie_gain"] * budget0:
@@ -301,6 +302,6 @@ func _play(dm: float) -> void:
 	if raison != "":
 		g.depart(self, raison)
 		return
-	if Data.rng.randf() < m["panne_par_10_tours"] * GameManager.diff()["pannes"] / 10.0 * (1.0 - float(Data.g("maintenance.reduction_panne")) * machine.care):
+	if Data.rng.randf() < Models.panne(machine.model) * GameManager.diff()["pannes"] / 10.0 * (1.0 - float(Data.g("maintenance.reduction_panne")) * machine.care):
 		g.breakdown(self, machine)
 	_update_bubble()

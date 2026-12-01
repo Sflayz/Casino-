@@ -35,6 +35,9 @@ func _ready() -> void:
 	if "--test-ext" in args:
 		_test_ext()
 		return
+	if "--test-models" in args:
+		_test_models()
+		return
 	if "--test-bin" in args:
 		_test_bin()
 		return
@@ -196,6 +199,11 @@ func _shot(args: PackedStringArray) -> void:
 		if args.has("--ext"):
 			GameManager.tier = 1
 			g.expand_room(true)
+		if args.has("--models"):
+			GameManager.tier = 1
+			var ids := ["pharaon", "neon", "ocean"]
+			for i in 3:
+				g.machines[i].set_model(ids[i])
 		if args.has("--deco"):
 			GameManager.tier = 1
 			g.money = 50000.0
@@ -1016,4 +1024,41 @@ func _test_bin() -> void:
 	print("TEST revêtements : coût sol=%.0f prestige=%.0f -> %s" % [c1, PrestigeManager.points, "OK" if r3 else "ECHEC"])
 	r1 = r1 and r3
 	print("FIN TEST BIN : %s" % ("OK" if r0 and r1 else "ECHEC"))
+	get_tree().quit()
+
+
+func _test_models() -> void:
+	GameManager.new_game("standard")
+	var g := Game.new()
+	g.auto = true
+	g.speed = 0
+	add_child(g)
+	g._build_table()
+	var ok := true
+	Data.rng.seed = 11
+	for id in Models.ORDER:
+		var tot := 0.0
+		var wins := 0
+		var n := 250000
+		for i in n:
+			var mult: int = g.roll(id)
+			tot += mult
+			if mult > 1:
+				wins += 1
+		var rtp: float = tot / n
+		var target: float = float(Models.info(id)["rtp"])
+		var good: bool = absf(rtp - target) < 0.02
+		ok = ok and good
+		print("TEST modèle %s : RTP mesuré %.3f (cible %.2f), gains >x1 %.1f %% -> %s" % [id, rtp, target, 100.0 * wins / n, "OK" if good else "ECHEC"])
+	var m = g.free_machine()
+	g.put_machine(m, Vector2i(9, 4))
+	m.set_model("pharaon")
+	m.owned = true
+	m.refresh()
+	var r1: bool = m.model == "pharaon" and absf(m.paid - 1600.0) < 0.1
+	var av: Array = Models.available(0)
+	var av1: Array = Models.available(1)
+	var r2: bool = av.size() == 3 and av1.size() == 7
+	print("TEST modèle posé=%s paliers dispo T0=%d T1=%d -> %s" % [r1, av.size(), av1.size(), "OK" if r2 else "ECHEC"])
+	print("FIN TEST MODELS : %s" % ("OK" if ok and r1 and r2 else "ECHEC"))
 	get_tree().quit()

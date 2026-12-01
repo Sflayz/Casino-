@@ -43,7 +43,7 @@ func save(slot: String, g, next_day := false) -> bool:
 	var day: int = g.day + (1 if next_day else 0)
 	var ms: Array = []
 	for m in g.machines:
-		ms.append({"idx": m.idx, "owned": m.owned, "tile": [m.tile.x, m.tile.y], "model": m.model, "broken": m.state == "broken"})
+		ms.append({"idx": m.idx, "owned": m.owned, "tile": [m.tile.x, m.tile.y], "model": m.model, "paid": m.paid, "broken": m.state == "broken"})
 	var atl: Array = []
 	for a in g.atms:
 		atl.append({"tile": [a.tile.x, a.tile.y], "broken": a.state == "broken"})
@@ -154,7 +154,8 @@ func apply_world(g) -> void:
 		var m: Machine = g.machines[int(sm["idx"])]
 		g.solid.erase(m.tile)
 		m.owned = bool(sm["owned"])
-		m.model = sm.get("model", "rouillee")
+		m.set_model(String(sm.get("model", "rouillee")))
+		m.paid = float(sm.get("paid", m.paid))
 		if m.owned:
 			g.put_machine(m, Vector2i(int(sm["tile"][0]), int(sm["tile"][1])))
 			m.set_state("broken" if sm["broken"] else "idle")

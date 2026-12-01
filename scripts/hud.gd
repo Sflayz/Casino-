@@ -23,6 +23,7 @@ var build_btns: Dictionary = {}
 var month_l: Label
 var fonds_l: Label
 var prestige_l: Label
+var model_btn: Button
 var open_btn: Button
 var phase_l: Label
 var gauge: Control
@@ -177,6 +178,11 @@ func setup(game) -> void:
 		build_panel.add_child(b)
 		build_btns[key] = b
 		by += 28
+	model_btn = UI.small_button("Modèle ▸", "gold", Vector2(176, 24))
+	model_btn.position = Vector2(760, by)
+	model_btn.pressed.connect(_cycle_model)
+	build_panel.add_child(model_btn)
+	by += 28
 	var bmove := UI.small_button("Déplacer (gratuit)", "gold", Vector2(176, 26))
 	bmove.position = Vector2(760, by + 4)
 	bmove.pressed.connect(func(): g.builder.set_tool("move"))
@@ -351,7 +357,7 @@ func _update_inspector() -> void:
 		st = "EN PANNE"
 	elif m.occupant != null:
 		st = "en jeu"
-	var txt := "MACHINE n°%d\nRouillée 777\n\nÉtat : %s\nMise min : %d €\nRTP : %d %%\n" % [m.idx + 1, st, int(Data.g("machines.mise_min")), int(round(float(Data.g("machines.rtp")) * 100.0))]
+	var txt := "MACHINE n°%d\n%s\n\nÉtat : %s\nMise min : %d €\nRTP : %d %%\n" % [m.idx + 1, Models.nom(m.model), st, int(Data.g("machines.mise_min")), int(round((float(Models.info(m.model)["rtp"]) + float(Data.g("machines.rtp")) - float(Data.g("machines.rtp_ref"))) * 100.0))]
 	if m.occupant != null:
 		txt += "Mise : %d €" % int(m.occupant.pend_mise)
 	if not m.history.is_empty():
@@ -457,7 +463,25 @@ func _update_card() -> void:
 		mp = g.world_to_screen(c.position)
 	card.position = Vector2(clampf(mp.x + 16, 8, 952 - 176), clampf(mp.y + 12, 48, 490 - 128))
 
+func _cycle_model() -> void:
+	var av: Array = Models.available(GameManager.tier)
+	var i: int = av.find(g.builder.model_sel)
+	g.builder.model_sel = av[(i + 1) % av.size()]
+	UI.sfx("click")
+	_refresh_model_btn()
+	g.builder.set_tool("place", "machine")
+
+func _refresh_model_btn() -> void:
+	var av: Array = Models.available(GameManager.tier)
+	if not av.has(g.builder.model_sel):
+		g.builder.model_sel = "rouillee"
+	var id: String = g.builder.model_sel
+	build_btns["machine"].text = "%s  %s" % [Models.nom(id), Data.money(Models.price(id))]
+	model_btn.text = "Modèle ▸ (%d dispo)" % av.size()
+
 func set_build_mode(on: bool) -> void:
+	if build_btns.has("machine") and model_btn != null:
+		_refresh_model_btn()
 	if build_btns.has("atm"):
 		var unlocked: bool = GameManager.tier >= 1
 		build_btns["atm"].disabled = not unlocked

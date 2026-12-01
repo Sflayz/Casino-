@@ -19,6 +19,7 @@ var result_node: Node2D
 var care := 0.0              # entretien préventif (0..1), baisse avec le temps
 var history: Array = []     # derniers tours : {mult, mise, gain}
 var model := "rouillee"
+var paid := 350.0           # prix payé (revente à 50 %)
 var tech = null
 
 func setup(game, i: int, t: Vector2i, is_owned: bool) -> void:
@@ -53,6 +54,13 @@ func setup(game, i: int, t: Vector2i, is_owned: bool) -> void:
 	light.energy = 0.9
 	add_child(light)
 	refresh()
+
+func set_model(id: String) -> void:
+	model = id
+	paid = Models.price(id)
+	spr.texture = UI.tex(Models.DATA[id]["body"])
+	reels.setup(id)
+	price.text = "%d €" % int(paid)
 
 func refresh() -> void:
 	spr.visible = owned

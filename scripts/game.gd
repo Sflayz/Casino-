@@ -53,6 +53,7 @@ var player: Player
 var atms: Array = []
 var hud
 var cum_table: Array = []
+var cum_tables := {}
 var leak_t := 120.0
 var minigame_open := false
 var log_lines: Array = []
@@ -132,20 +133,27 @@ func hint_target() -> Variant:
 
 # ------------------------------------------------------------------ monde
 func _build_table() -> void:
-	var m: Dictionary = Data.g("machines")
-	var base := 0.0
-	for r in m["table_gains"]:
-		base += r[0] * r[1]
-	var k: float = m["rtp"] / base
-	var cum := 0.0
-	cum_table = []
-	for r in m["table_gains"]:
-		cum += r[1] * k
-		cum_table.append([cum, int(r[0])])
+	var mm: Dictionary = Data.g("machines")
+	var adj: float = float(mm["rtp"]) - float(mm["rtp_ref"])     # réglage RTP du joueur (±3 %), appliqué à tous les modèles
+	cum_tables = {}
+	for id in mm["modeles"].keys():
+		var info: Dictionary = mm["modeles"][id]
+		var tab: Array = mm["tables"][info["table"]]
+		var base := 0.0
+		for r in tab:
+			base += r[0] * r[1]
+		var k: float = (float(info["rtp"]) + adj) / base
+		var cum := 0.0
+		var ct := []
+		for r in tab:
+			cum += r[1] * k
+			ct.append([cum, int(r[0])])
+		cum_tables[id] = ct
+	cum_table = cum_tables["rouillee"]
 
-func roll() -> int:
+func roll(model: String = "rouillee") -> int:
 	var r := Data.rng.randf()
-	for e in cum_table:
+	for e in cum_tables[model]:
 		if r < e[0]:
 			return e[1]
 	return 0

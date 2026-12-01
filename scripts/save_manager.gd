@@ -57,6 +57,7 @@ func save(slot: String, g, next_day := false) -> bool:
 			"diff": GameManager.difficulty, "chapitre": GameManager.chapter},
 		"difficulty": GameManager.difficulty,
 		"tier": GameManager.tier,
+		"story_seen": GameManager.story_seen,
 		"renovated": GameManager.renovated,
 		"extension": GameManager.extension,
 		"hotel_rooms": GameManager.hotel_rooms,
@@ -114,6 +115,7 @@ func load_slot(slot: String) -> bool:
 	GameManager.new_game(GameManager.difficulty)
 	GameManager.tier = int(d.get("tier", 0))
 	GameManager.renovated = bool(d.get("renovated", false))
+	GameManager.story_seen = d.get("story_seen", ["prologue"])
 	GameManager.sol = 0
 	GameManager.mur = 0
 	GameManager.extension = 0          # remis à 1 par Game.expand_room() au chargement du monde

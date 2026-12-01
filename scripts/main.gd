@@ -5,6 +5,9 @@ func _ready() -> void:
 	_inputs()
 	var args := OS.get_cmdline_user_args()
 	for a in args:
+		if a.begins_with("--shot=") or a.begins_with("--test") or a.begins_with("--auto"):
+			Game.story_enabled = false
+	for a in args:
 		if a.begins_with("--shot="):
 			_shot(args)
 			return
@@ -46,6 +49,9 @@ func _ready() -> void:
 		return
 	if "--test-pok" in args:
 		_test_pok()
+		return
+	if "--test-story" in args:
+		_test_story()
 		return
 	if "--test-derby" in args:
 		_test_derby()
@@ -112,6 +118,17 @@ func _show_title() -> void:
 
 func _show_game() -> void:
 	UI.sfx("buy")
+	if not GameManager.resume:
+		var s := Story.new()
+		s.setup(Story.prologue())
+		s.finished.connect(func():
+			GameManager.story_seen = ["prologue"]
+			_launch_game.call_deferred())
+		_swap(s)
+		return
+	_launch_game()
+
+func _launch_game() -> void:
 	var g := Game.new()
 	g.back_to_menu.connect(_show_title)
 	_swap(g)
@@ -337,6 +354,13 @@ func _shot(args: PackedStringArray) -> void:
 			current.hud.modals.open_roadmap()
 		elif mk == "staff":
 			current.hud.modals.open_staff()
+		elif mk.begins_with("story"):
+			var sp := Story.new()
+			sp.setup(Story.prologue() if mk == "story" else Story.chapter(int(mk.substr(5))))
+			add_child(sp)
+			sp.i = 4 if mk == "story" else 0
+			sp._show_page()
+			sp.typed = 999.0
 	for i in 12:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
@@ -1272,6 +1296,38 @@ func _test_roul() -> void:
 	print("FIN TEST ROUL : %s" % ("OK" if r0 and r1 and r2 and r3 and r4 and r5 else "ECHEC"))
 	get_tree().quit()
 
+
+func _test_story() -> void:
+	Game.story_enabled = true
+	GameManager.new_game("standard")
+	var g := Game.new()
+	g.speed = 0
+	add_child(g)
+	GameManager.tier = 2
+	for k in 10:
+		await get_tree().process_frame
+	var r0: bool = g.story_node != null and g.minigame_open and "chap2" in GameManager.story_seen
+	print("TEST story : carte Chapitre 2 affichée à l'entrée du palier 2 -> %s" % r0)
+	var st: Story = g.story_node
+	var guard := 0
+	while g.story_node != null and guard < 20:
+		st.typed = 9999.0
+		st._advance()
+		await get_tree().process_frame
+		guard += 1
+	var r1: bool = g.story_node == null and not g.minigame_open
+	print("TEST story : fermeture rend la main (%d cartes) -> %s" % [guard, r1])
+	var saved := SaveManager.save("3", g)
+	g.queue_free()
+	await get_tree().process_frame
+	GameManager.new_game("standard")
+	var loaded := SaveManager.load_slot("3")
+	var r2: bool = saved and loaded and "chap2" in GameManager.story_seen
+	DirAccess.remove_absolute(SaveManager.path("3"))
+	print("TEST story : sauvegarde des cartes vues -> %s" % r2)
+	print("TEST STORY : %s" % ("OK" if r0 and r1 and r2 else "ÉCHEC"))
+	Game.story_enabled = false
+	get_tree().quit()
 
 func _test_derby() -> void:
 	GameManager.new_game("standard")

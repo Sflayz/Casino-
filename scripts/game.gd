@@ -90,6 +90,9 @@ var wheel := {}            # {"tile": Vector2i, "nodes": Array, "disc": Sprite2D
 var wheel_occ = null
 var bar_occ := {}          # case de siège -> client
 var caisse_lock := 0
+static var story_enabled := true
+var story_queue: Array = []
+var story_node: Story = null
 var hint: Node2D
 
 func _ready() -> void:
@@ -1336,9 +1339,49 @@ func n_owned() -> int:
 			n += 1
 	return n
 
+func queue_story(id: String, pages: Array) -> void:
+	if id in GameManager.story_seen or pages.is_empty():
+		return
+	GameManager.story_seen.append(id)
+	story_queue.append(pages)
+
+func _story_tick() -> void:
+	if story_node != null or story_queue.is_empty() or phase != "prep" or minigame_open or hud.bilan_open or hud.modals.is_open():
+		return
+	var pages: Array = story_queue.pop_front()
+	var layer := CanvasLayer.new()
+	layer.layer = 40
+	add_child(layer)
+	var s := Story.new()
+	s.setup(pages)
+	layer.add_child(s)
+	story_node = s
+	minigame_open = true
+	s.finished.connect(func():
+		minigame_open = false
+		story_node = null
+		layer.queue_free())
+
+func _story_triggers() -> void:
+	if GameManager.tier >= 2:
+		queue_story("chap2", Story.chapter(2))
+	if GameManager.tier >= 3:
+		queue_story("chap3", Story.chapter(3))
+	if GameManager.tier >= 1 and PrestigeManager.points >= 300.0:
+		queue_story("vance_prestige300", Story.letter("vance_prestige300"))
+	if GameManager.tier >= 2 and PrestigeManager.points >= 650.0:
+		queue_story("vance_prestige650", Story.letter("vance_prestige650"))
+	if GameManager.tier >= 2 and PrestigeManager.rating() >= 4.3:
+		queue_story("vance_5stars", Story.letter("vance_5stars"))
+	if derby != null:
+		queue_story("derby_open", Story.letter("derby_open"))
+
 func _process(delta: float) -> void:
 	if auto:
 		return
+	if hud != null and story_enabled:
+		_story_triggers()
+		_story_tick()
 	_actions(delta)
 	_daylight()
 	UI.listener = player.position

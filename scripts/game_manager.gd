@@ -3,6 +3,7 @@ extends Node
 var difficulty := "standard"
 var chapter := 1
 var resume := false
+var story_seen: Array = []     # cartes narratives déjà vues (Prologue, chapitres, courriers)
 var skip_onboarding := false
 var atm_fee := 0.02       # frais de retrait du distributeur (réglage du joueur)
 var atm_level := 0        # niveau du plafond de retrait (0 = 100 €, 1 = 250 €, 2 = 500 €)
@@ -31,6 +32,7 @@ func new_game(d: String = "standard") -> void:
 	atm_fee = float(Data.g("atm.frais_defaut"))
 	atm_level = 0
 	tier = 0
+	story_seen = []
 	extension = 0
 	hotel_rooms = 0
 	sol = 0

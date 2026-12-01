@@ -44,6 +44,11 @@
   },
   "affluence": {
     "_note": "GDD : lun/mar -30 %. v19 : bonus Ven/Sam coupé au Ch.1 (3 machines), le GDD le réactive à 5+ machines. Dimanche ramené à 1.0 au Ch.1 (v18 : 1.2, hypothèse).",
+    "note_min": 0.6,
+    "note_max": 1.2,
+    "_note_note": "HYPOTHESE (le GDD dit : impact des avis sur l'affluence non simule) : multiplicateur d'affluence = lerp(note_min, note_max, note/5). Note 0,5 -> x0,66 ; note 4,1 -> x1,09.",
+    "par_palier": [[20, 30], [40, 60], [70, 100], [110, 150], [150, 200]],
+    "_note_palier": "HYPOTHESE : GDD donne 20-30 (0-1 etoile) et 150-200 (4-5 etoiles) ; paliers intermediaires interpoles. Palier = GameManager.tier (etapes de progression).",
     "jours": {"Lun": 0.7, "Mar": 0.7, "Mer": 1.0, "Jeu": 1.0, "Ven": 1.0, "Sam": 1.0, "Dim": 1.0},
     "courbe": [[0, 150, 0.5], [150, 330, 1.0], [330, 570, 1.0], [570, 930, 2.5], [930, 1080, 1.2]]
   },

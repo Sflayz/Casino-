@@ -101,7 +101,7 @@ func show_result(combo: Array, mise: float, mult: int) -> void:
 		sp.scale = Vector2(2, 2)
 		n.add_child(sp)
 	var gain := mise * mult
-	var txt := "+%d €" % int(gain - mise) if mult > 1 else ("± 0 €" if mult == 1 else "-%d €" % int(mise))
+	var txt := "+%d €" % int(gain - mise) if mult > 1 else ("0 €" if mult == 1 else "-%d €" % int(mise))
 	var col := UI.GREEN if mult > 1 else (UI.GOLD_L if mult == 1 else UI.RED)
 	if mult >= 10:
 		col = UI.GOLD_L

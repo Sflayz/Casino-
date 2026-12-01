@@ -270,10 +270,14 @@ func _start_day() -> void:
 	leak_t = Data.rng.randf_range(100, 180)
 
 func _gen_arrivals() -> void:
-	var lo: float = Data.g("clients.par_jour")[0]
-	var hi: float = Data.g("clients.par_jour")[1]
+	var pj: Array = Data.g("affluence.par_palier")[clampi(GameManager.tier, 0, 4)]
+	var lo: float = pj[0]
+	var hi: float = pj[1]
+	var amin: float = Data.g("affluence.note_min")
+	var amax: float = Data.g("affluence.note_max")
+	var f_note: float = lerpf(amin, amax, clampf(PrestigeManager.rating() / 5.0, 0.0, 1.0))
 	var aff: float = Data.g("affluence.jours")[JOURS[day % 7]]
-	var n := int(round(Data.rng.randf_range(lo, hi) * aff))
+	var n := int(round(Data.rng.randf_range(lo, hi) * aff * f_note))
 	var segs: Array = Data.g("affluence.courbe")
 	var weights: Array = []
 	var tot := 0.0
@@ -574,6 +578,8 @@ func incident(c: Client) -> void:
 	m.broke_t = t
 	var fr: Dictionary = Data.g("frustration")
 	for o in clients:
+		if o != c and o.position.distance_to(c.position) < 96.0:
+			o.witness = true
 		if o != c and o.state == Client.S.PLAY and Data.rng.randf() < fr["voisins_part"]:
 			o.bump(fr["voisins_incident"] * o.k)
 	UI.sfx("angry")
@@ -603,7 +609,9 @@ func depart(c: Client, raison: String) -> void:
 		if raison == "ruine":
 			p = mini(p, int(Data.g("clients.plaisir_ruine_max")))
 		st["plaisir"] += p
-		PrestigeManager.add_review(p)
+		var prop := 5.0 - 0.5 * c.max_puddles
+		var secu := PrestigeManager.securite_base() - (1.0 if c.witness else 0.0)
+		PrestigeManager.add_review(prop, float(p), 5.0, secu)
 		if c.max_frust >= 85.0:
 			st["frustres"] += 1
 		if profit < 0:
@@ -616,6 +624,7 @@ func depart(c: Client, raison: String) -> void:
 	else:
 		if raison == "file":
 			st["perdus_file"] += 1
+			PrestigeManager.add_review(5.0 - 0.5 * c.max_puddles, 3.0, 4.0, PrestigeManager.securite_base())
 			msg("Un client part, lassé d'attendre (-1 ★ Personnel).", UI.DIM)
 			UI.sfx("angry", 1.0, -14.0)
 		else:

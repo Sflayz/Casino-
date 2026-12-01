@@ -111,6 +111,8 @@ var turn_active := false
 var promo := 0.0
 var comped := false
 var dialogued := false
+var max_puddles := 0
+var witness := false
 
 func _draw() -> void:
 	if frust > 8.0 and state != S.REFUSED:
@@ -120,6 +122,8 @@ func _draw() -> void:
 		draw_rect(Rect2(-w / 2, -33, w * frust / 100.0, 2), col)
 
 func tick(dm: float) -> void:
+	if g.puddles.size() > max_puddles:
+		max_puddles = g.puddles.size()
 	match state:
 		S.ENTER, S.QUEUE, S.LOBBY:
 			var w: float = g.t - wait_start

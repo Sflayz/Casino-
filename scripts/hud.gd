@@ -19,6 +19,8 @@ var sun_icon: TextureRect
 var bilan_ui: Control
 var money_shown := 5000.0
 var modals: Modals
+var crit_bars: Array = []
+var crit_vals: Array = []
 var card: Control
 var ob_box: Control
 var ob_rows: Array = []
@@ -133,6 +135,22 @@ func setup(game) -> void:
 	jl.name = "journee"
 	jl.position = Vector2(760, 220)
 	add_child(jl)
+	var t5 := UI.label("AVIS (50 derniers)", 1, UI.GOLD)
+	t5.position = Vector2(760, 338)
+	add_child(t5)
+	for i in 4:
+		var y := 354 + i * 18
+		var nl := UI.label(PrestigeManager.NOMS[i], 1, UI.CREAM)
+		nl.position = Vector2(760, y)
+		add_child(nl)
+		var pb := PxBar.new(76, "ui_bar_gold", 8)
+		pb.position = Vector2(836, y + 1)
+		add_child(pb)
+		crit_bars.append(pb)
+		var vl := UI.label("", 1, UI.DIM)
+		vl.position = Vector2(920, y)
+		crit_vals.append(vl)
+		add_child(vl)
 	# --- bas : journal + aide
 	add_child(UI.panel(Rect2(8, 438, 944, 94), "ui_panel", 8))
 	log_l = UI.label("", 1, UI.CREAM)
@@ -165,7 +183,11 @@ func _process(delta: float) -> void:
 	money_l.add_theme_color_override("font_color", UI.RED if g.money < 1500.0 else UI.GOLD_L)
 	var avg := PrestigeManager.rating()
 	stars.set_value(avg)
-	rating_l.text = "%.1f  Plaisir" % avg
+	rating_l.text = "%.1f  Note" % avg
+	var cr: Array = PrestigeManager.criteria()
+	for i in 4:
+		crit_bars[i].set_value(cr[i] / 5.0)
+		crit_vals[i].text = "%.1f" % cr[i]
 	for i in 4:
 		speed_btns[i].disabled = false
 		speed_btns[i].modulate = Color(1, 1, 1) if [0, 1, 2, 4][i] == g.speed else Color(0.72, 0.66, 0.6)
@@ -204,7 +226,7 @@ func _update_ob(delta: float) -> void:
 		ob_rows[i]["box"].color = UI.GREEN if d else Color("3a2a34")
 		ob_rows[i]["l"].text = ob.label(i)
 		ob_rows[i]["l"].add_theme_color_override("font_color", UI.DIM if d else UI.CREAM)
-	ob_hint.text = "[clic] Rappels : " + ("oui" if GameManager.settings.get("rappels", true) else "non")
+	ob_hint.text = "Rappels : " + ("oui" if GameManager.settings.get("rappels", true) else "non") + " (clic)"
 	if ob.all_done():
 		if ob.done_t < 0.0:
 			ob.done_t = 0.0

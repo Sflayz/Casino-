@@ -77,10 +77,14 @@ func _auto(args: PackedStringArray) -> void:
 		tot["servis"] += st["servis"]
 		tot["arr"] += st["arrivees"]
 		tot["perdus"] += perdus
+		for kk in ["perdus_trop_cher", "perdus_file", "perdus_plein", "perdus_vidage"]:
+			tot[kk] = tot.get(kk, 0.0) + st[kk]
 		tot["frustres"] += st["frustres"]
 		if g.phase == "faillite":
 			break
 		g.next_day()
+	print("PERDUS trop_cher=%d file=%d plein=%d vidage=%d" % [tot.get("perdus_trop_cher", 0), tot.get("perdus_file", 0), tot.get("perdus_plein", 0), tot.get("perdus_vidage", 0)])
+	print("NOTE finale=%.2f criteres=%s arrivees/j=%.1f" % [PrestigeManager.rating(), PrestigeManager.criteria(), tot["arr"] / days])
 	print("MOYENNE net_av_taxe=%.0f net=%.0f plaisir=%.2f perdus=%.0f%% frustres=%.0f%%" % [
 		tot["net_av"] / days, tot["net"] / days, tot["plaisir"] / maxf(1.0, tot["servis"]),
 		100.0 * tot["perdus"] / maxf(1.0, tot["arr"]), 100.0 * tot["frustres"] / maxf(1.0, tot["servis"])])

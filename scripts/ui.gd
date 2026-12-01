@@ -23,10 +23,11 @@ func _ready() -> void:
 		fonts.append(load("res://assets/font_x%d.fnt" % s))
 	_build_theme()
 	get_tree().root.theme = theme
-	for i in 8:
+	for i in 10:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_players.append(p)
+	_setup_audio()
 	var img: Image = tex("ui_cursor").get_image()
 	img.resize(32, 32, Image.INTERPOLATE_NEAREST)
 	Input.set_custom_mouse_cursor(ImageTexture.create_from_image(img), Input.CURSOR_ARROW, Vector2(2, 2))
@@ -36,15 +37,109 @@ func tex(n: String) -> Texture2D:
 		_tex[n] = load("res://assets/%s.png" % n)
 	return _tex[n]
 
-func sfx(n: String, pitch: float = 1.0, vol: float = -6.0) -> void:
+# ------------------------------------------------------------------ audio
+# Bus : Master > Music / Ambience / SFX. Anti-cacophonie : polyphonie 3 par son (8 voix en tout),
+# délai de 120 ms entre deux mêmes sons, atténuation avec la distance à l'avatar, mixage allégé à x2 / x4.
+const COOLDOWN_MS := 120
+const POLY := 3
+const CRITICAL := ["click", "error", "newday", "jackpot", "buy", "door", "repair", "hover"]
+var listener := Vector2.INF       # position de l'avatar (pixels, repère salle)
+var mix_speed := 1                # vitesse du jeu (0 pause, 1, 2, 4)
+var _last_ms := {}
+var _voice := {}                  # nom -> nombre de voix actives
+var _music: AudioStreamPlayer
+var _amb: AudioStreamPlayer
+var _music_name := ""
+
+func _setup_audio() -> void:
+	for b in ["Music", "Ambience", "SFX"]:
+		if AudioServer.get_bus_index(b) == -1:
+			AudioServer.add_bus()
+			var i := AudioServer.get_bus_count() - 1
+			AudioServer.set_bus_name(i, b)
+			AudioServer.set_bus_send(i, "Master")
+	_music = AudioStreamPlayer.new()
+	_music.bus = "Music"
+	add_child(_music)
+	_amb = AudioStreamPlayer.new()
+	_amb.bus = "Ambience"
+	add_child(_amb)
+	apply_volumes()
+
+func apply_volumes() -> void:
+	var s: Dictionary = GameManager.settings
+	_set_bus("Master", s.get("vol_master", 0.8))
+	_set_bus("Music", s.get("vol_music", 0.7))
+	_set_bus("Ambience", s.get("vol_amb", 0.6))
+	_set_bus("SFX", s.get("vol_sfx", 0.9))
+
+func _set_bus(n: String, v: float) -> void:
+	var i := AudioServer.get_bus_index(n)
+	if i == -1:
+		return
+	AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v, 0.0001)))
+	AudioServer.set_bus_mute(i, v <= 0.001)
+
+func _loop_stream(path: String, loop_from := 0.0) -> AudioStream:
+	var st = load(path)
+	if st is AudioStreamWAV:
+		st = st.duplicate()
+		st.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		st.loop_begin = int(loop_from * st.mix_rate)
+		st.loop_end = st.data.size() / 2
+	return st
+
+func play_music(name: String) -> void:
+	if name == _music_name:
+		return
+	_music_name = name
+	if name == "":
+		_music.stop()
+		_amb.stop()
+		return
+	# Taudis : 8 s de crépitements presque silencieux, puis le lo-fi qui prend le relais (la boucle ne repasse pas par l'intro)
+	_music.stream = _loop_stream("res://assets/music/%s.wav" % name, 8.0)
+	_music.volume_db = -4.0
+	_music.play()
+	_amb.stream = _loop_stream("res://assets/music/ambiance.wav")
+	_amb.volume_db = -10.0
+	_amb.play()
+
+func sfx(n: String, pitch: float = 1.0, vol: float = -6.0, pos: Vector2 = Vector2.INF) -> void:
+	var now := Time.get_ticks_msec()
+	var crit := n in CRITICAL
+	var cd := COOLDOWN_MS * (2 if mix_speed >= 4 else 1)
+	if not crit and now - int(_last_ms.get(n, -1000)) < cd:
+		return
+	if not crit and int(_voice.get(n, 0)) >= POLY:
+		return
+	if not crit and mix_speed >= 2:
+		vol -= 3.0 if mix_speed == 2 else 6.0
+	if pos != Vector2.INF and listener != Vector2.INF:
+		var d := pos.distance_to(listener)
+		if d > 300.0:
+			return
+		vol -= clampf(d / 300.0, 0.0, 1.0) * 14.0
 	if not _snd.has(n):
 		_snd[n] = load("res://assets/sfx/%s.wav" % n)
+	_last_ms[n] = now
 	var p: AudioStreamPlayer = _players[_pi]
 	_pi = (_pi + 1) % _players.size()
+	if p.playing:
+		var old := p.stream
+		if old != null:
+			for k in _snd:
+				if _snd[k] == old:
+					_voice[k] = maxi(0, int(_voice.get(k, 0)) - 1)
+	p.bus = "SFX"
 	p.stream = _snd[n]
 	p.pitch_scale = pitch
 	p.volume_db = vol
 	p.play()
+	_voice[n] = int(_voice.get(n, 0)) + 1
+	var nm := n
+	var dur: float = _snd[n].get_length() / maxf(0.1, pitch)
+	get_tree().create_timer(dur).timeout.connect(func(): _voice[nm] = maxi(0, int(_voice.get(nm, 0)) - 1))
 
 func _sbt(name: String, m: int, top_pad: int = 4, bot_pad: int = 4) -> StyleBoxTexture:
 	var s := StyleBoxTexture.new()

@@ -100,6 +100,16 @@ func _process(delta: float) -> void:
 	elif state == S.LEAVE and raison_sad:
 		f = 20
 	spr.frame = f
+	if frust >= 85.0 and state != S.LEAVE:
+		# halo rouge qui pulse + vibration de l'icône : client à bout
+		var k := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 90.0)
+		spr.modulate = Color(1.0, 1.0 - 0.35 * k, 1.0 - 0.35 * k)
+		if bubble != null:
+			bubble.position.x = sin(Time.get_ticks_msec() / 25.0) * 1.2
+	else:
+		spr.modulate = Color(1, 1, 1)
+		if bubble != null:
+			bubble.position.x = 0.0
 	queue_redraw()
 
 var raison_sad := false

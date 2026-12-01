@@ -80,6 +80,7 @@ func _ready() -> void:
 		_start_day()
 	else:
 		_enter_prep(true)
+		UI.play_music("taudis")
 	if not auto and day == 0 and not GameManager.skip_onboarding:
 		_setup_onboarding()
 	if not auto:
@@ -431,6 +432,8 @@ func _process(delta: float) -> void:
 		return
 	_actions(delta)
 	_daylight()
+	UI.listener = player.position
+	UI.mix_speed = speed
 	if hint != null:
 		var ht = hint_target()
 		hint.visible = ht != null
@@ -663,15 +666,17 @@ func on_turn(c: Client, m: Machine, mise: float, mult: int) -> void:
 	st["tours"] += 1
 	st["mises"] += mise
 	st["gains"] += mise * mult
-	UI.sfx("spin", 1.0, -16.0)
+	UI.sfx("spin", 1.0, -16.0, m.position)
 	if mult > 0:
 		var gain := mise * mult
-		if gain >= 150.0:
-			_popup(m.position + Vector2(0, -78), "+%d €" % int(gain), UI.GOLD_L)
+		var lvl := 1 if gain < 60.0 else (2 if gain < 300.0 else 3)
+		_popup(m.position + Vector2(0, -78), "+%d €" % int(gain), UI.GOLD_L if lvl > 1 else UI.CREAM, lvl)
+		if lvl == 3:
+			shake = maxf(shake, 3.0)
 		m.win_flash(mult >= 10)
 		if mult >= 3:
 			fx("coins", m.position + Vector2(0, -6), 8 if mult < 10 else 24)
-		UI.sfx("jackpot" if mult >= 10 else "win", 1.0, -10.0)
+		UI.sfx("jackpot" if mult >= 10 else "win", 1.0, -10.0, m.position)
 		if mult >= 10:
 			msg("Gros gain ! x%d sur la machine %d." % [mult, m.idx + 1], UI.GOLD_L)
 	_after_turn()
@@ -691,7 +696,7 @@ func breakdown(c: Client, m: Machine) -> void:
 	c.state = Client.S.LOBBY
 	lobby.insert(0, c)
 	_lobby_wander(c)
-	UI.sfx("break")
+	UI.sfx("break", 1.0, -6.0, m.position)
 	fx("sparks", m.position + Vector2(0, -26), 16)
 	fx("smoke", m.position + Vector2(0, -36), 6)
 	msg("Panne ! La machine %d crache des étincelles." % (m.idx + 1), UI.RED)
@@ -1018,17 +1023,25 @@ func msg(text: String, col: Color = UI.CREAM) -> void:
 	if log_lines.size() > 40:
 		log_lines.pop_front()
 
-func _popup(pos: Vector2, text: String, col: Color) -> void:
-	if auto:
+var _popups := 0
+
+# 3 niveaux : 1 petit (crème, discret), 2 moyen (or), 3 gros (or, grand, secoue l'écran). Max 6 à l'écran.
+func _popup(pos: Vector2, text: String, col: Color, level := 2) -> void:
+	if auto or _popups >= 6:
 		return
-	var l := UI.label(text, 1, col)
-	l.position = pos - Vector2(20, 0)
-	l.z_index = 100
+	_popups += 1
+	var l := UI.label(text, level if level <= 2 else 3, col)
+	l.position = pos - Vector2(20 + 6 * (level - 1), 0)
+	l.z_index = 100 + level
 	world.add_child(l)
+	var rise: float = [10.0, 22.0, 34.0][level - 1]
+	var dur: float = [0.7, 1.0, 1.5][level - 1]
 	var tw := create_tween()
-	tw.tween_property(l, "position:y", l.position.y - 22, 1.0)
-	tw.parallel().tween_property(l, "modulate:a", 0.0, 1.0).set_delay(0.5)
-	tw.tween_callback(l.queue_free)
+	tw.tween_property(l, "position:y", l.position.y - rise, dur)
+	tw.parallel().tween_property(l, "modulate:a", 0.0, dur * 0.5).set_delay(dur * 0.5)
+	tw.tween_callback(func():
+		_popups -= 1
+		l.queue_free())
 
 func _physics_process(_d: float) -> void:
 	if not auto:

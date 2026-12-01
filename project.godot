@@ -17,6 +17,7 @@ TimeManager="*res://scripts/time_manager.gd"
 EconomyManager="*res://scripts/economy_manager.gd"
 PrestigeManager="*res://scripts/prestige_manager.gd"
 SaveManager="*res://scripts/save_manager.gd"
+StaffManager="*res://scripts/staff_manager.gd"
 
 [display]
 

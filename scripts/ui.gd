@@ -112,6 +112,12 @@ func nine(name: String, r: Rect2, margin: int) -> NinePatchRect:
 func panel(r: Rect2, kind: String = "ui_panel", margin: int = 8) -> NinePatchRect:
 	return nine(kind, r, margin)
 
+func small_button(text: String, kind: String = "gold", size: Vector2 = Vector2(0, 24)) -> Button:
+	var b := button(text, kind, size)
+	b.add_theme_font_override("font", fonts[0])
+	b.add_theme_font_size_override("font_size", 11)
+	return b
+
 func button(text: String, kind: String = "gold", size: Vector2 = Vector2(0, 36)) -> Button:
 	var b := Button.new()
 	b.text = text

@@ -62,6 +62,7 @@ var counter_spr: Sprite2D
 var sign_letters: Array = []
 var flicker := 0.0
 var ob := Onboarding.new()
+var staff_nodes := {}
 var caisse_lock := 0
 var hint: Node2D
 
@@ -72,14 +73,17 @@ func _ready() -> void:
 	_build_viewport()
 	_build_table()
 	_build_world()
-	_start_day()
+	if auto:
+		_start_day()
+	else:
+		_enter_prep(true)
 	if not auto and day == 0 and not GameManager.skip_onboarding:
 		_setup_onboarding()
 	if not auto:
 		hud = load("res://scripts/hud.gd").new()
 		add_child(hud)
 		hud.setup(self)
-		msg("Le Taudis ouvre. 3 machines, une caisse, une serpillière : à toi de jouer.", UI.GOLD_L)
+		msg("Avant l'ouverture : éponge, répare, installe-toi. Les portes ouvrent quand tu le décides.", UI.GOLD_L)
 
 func _setup_onboarding() -> void:
 	ob.active = true
@@ -261,8 +265,51 @@ func can_move() -> bool:
 	return phase != "faillite" and not minigame_open and not (hud != null and hud.bilan_open)
 
 # ------------------------------------------------------------------ journée
+func _enter_prep(first := false) -> void:
+	phase = "prep"
+	t = 0.0
+	for c in clients.duplicate():
+		remove_client(c)
+	queue.clear()
+	lobby.clear()
+	_clear_staff()
+	StaffManager.gen_pool()
+	EconomyManager.new_day_stats()
+
+func open_doors() -> void:
+	if phase != "prep":
+		return
+	_start_day()
+	UI.sfx("newday")
+	msg("%s — les portes ouvrent à 09:30." % JOURS_LONG[day % 7], UI.GOLD_L)
+
+func _clear_staff() -> void:
+	for s in staff_nodes.values():
+		s.queue_free()
+	staff_nodes.clear()
+
+func staff_gone(s: Staff) -> void:
+	staff_nodes.erase(s.e["id"])
+	s.queue_free()
+
+func _sync_staff() -> void:
+	for e in StaffManager.roster:
+		var on_shift: bool = (e["shift"] == "jour" and t < 540.0) or (e["shift"] == "nuit" and t >= 540.0)
+		var present: bool = (phase == "play" or phase == "closing") and on_shift and e["absent"] == 0
+		var node = staff_nodes.get(e["id"], null)
+		if present and node == null:
+			e["energie"] = 100.0
+			var s := Staff.new()
+			ents.add_child(s)
+			s.setup(self, e)
+			staff_nodes[e["id"]] = s
+		elif not present and node != null and node.state != "leaving":
+			node.leave()
+
 func _start_day() -> void:
 	t = 0.0
+	for e in StaffManager.roster:
+		e["energie"] = 100.0
 	arr_i = 0
 	phase = "play"
 	EconomyManager.new_day_stats()
@@ -363,6 +410,9 @@ func step(dm: float) -> void:
 		msg("Les portes ferment. Les derniers clients finissent leur partie.", UI.GOLD_L)
 	if auto or bot:
 		_bot(dm)
+	_sync_staff()
+	for s in staff_nodes.values().duplicate():
+		s.tick(dm)
 	for c in clients.duplicate():
 		c.tick(dm)
 	_update_queue()
@@ -611,7 +661,7 @@ func depart(c: Client, raison: String) -> void:
 		st["plaisir"] += p
 		var prop := 5.0 - 0.5 * c.max_puddles
 		var secu := PrestigeManager.securite_base() - (1.0 if c.witness else 0.0)
-		PrestigeManager.add_review(prop, float(p), 5.0, secu)
+		PrestigeManager.add_review(prop, float(p), 4.0 if c.unpleasant else 5.0, secu)
 		if c.max_frust >= 85.0:
 			st["frustres"] += 1
 		if profit < 0:
@@ -679,11 +729,11 @@ func _spawn_puddle(quiet := false) -> void:
 			UI.sfx("ding", 0.7, -10.0)
 		return
 
-func mop(p: Dictionary) -> void:
+func mop(p: Dictionary, manual := true) -> void:
 	puddles.erase(p)
 	p["node"].queue_free()
 	UI.sfx("mop")
-	if ob.active:
+	if manual and ob.active:
 		ob.flaques += 1
 		if ob.done(0):
 			msg("Salle au sec. Plus qu'à relancer la machine en panne.", UI.GOLD_L)
@@ -757,9 +807,9 @@ func buy_machine(m: Machine) -> void:
 	UI.sfx("buy")
 	msg("Machine %d installée (-%d €)." % [m.idx + 1, int(price)], UI.GOLD_L)
 
-func repair_machine(m: Machine) -> void:
+func repair_machine(m: Machine, manual := true) -> void:
 	m.set_state("idle")
-	if ob.active and not ob.repare:
+	if manual and ob.active and not ob.repare:
 		ob.repare = true
 		fx("sparks", m.position + Vector2(0, -26), 10)
 	UI.sfx("repair")
@@ -790,11 +840,15 @@ func _end_day() -> void:
 	var cf: Dictionary = Data.g("charges")
 	var charges: float = (cf["loyer_mois"] + n * Data.g("machines.electricite_mois")) / cf["jours_par_mois"]
 	var brut: float = st["mises"] - st["gains"]
-	var base: float = brut - charges
+	var salaires: float = StaffManager.daily_salaries()
+	var base: float = brut - charges - salaires
 	var taxe: float = maxf(0.0, base) * cf["taxe"]
-	money -= charges + taxe
+	money -= charges + salaires + taxe
+	for e in StaffManager.roster:
+		e["absent"] = maxi(0, e["absent"] - 1)
+	_clear_staff()
 	var avg := PrestigeManager.rating()
-	last_bilan = {"jour": JOURS_LONG[day % 7], "num": day + 1, "brut": brut, "charges": charges, "taxe": taxe,
+	last_bilan = {"jour": JOURS_LONG[day % 7], "num": day + 1, "brut": brut, "charges": charges, "salaires": salaires, "taxe": taxe,
 		"net": base - taxe, "net_avant_taxe": base, "caisse": money, "rating": avg, "st": st.duplicate()}
 	phase = "bilan"
 	ob.jour_fini = true
@@ -806,9 +860,12 @@ func _end_day() -> void:
 
 func next_day() -> void:
 	day += 1
-	_start_day()
+	if auto:
+		_start_day()
+		return
+	_enter_prep()
 	UI.sfx("newday")
-	msg("%s — nouvelle journée. Les portes ouvrent à 09:30." % JOURS_LONG[day % 7], UI.GOLD_L)
+	msg("%s — préparation. Recrute, installe, puis ouvre les portes." % JOURS_LONG[day % 7], UI.GOLD_L)
 
 func restart() -> void:
 	back_to_menu.emit()

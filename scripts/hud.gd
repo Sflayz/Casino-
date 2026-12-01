@@ -19,6 +19,11 @@ var sun_icon: TextureRect
 var bilan_ui: Control
 var money_shown := 5000.0
 var modals: Modals
+var month_l: Label
+var fonds_l: Label
+var prestige_l: Label
+var open_btn: Button
+var phase_l: Label
 var crit_bars: Array = []
 var crit_vals: Array = []
 var card: Control
@@ -44,8 +49,11 @@ func setup(game) -> void:
 	sun_icon.position = Vector2(20, 14)
 	add_child(sun_icon)
 	day_l = UI.label("Lundi", 2, UI.GOLD_L)
-	day_l.position = Vector2(44, 12)
+	day_l.position = Vector2(44, 8)
 	add_child(day_l)
+	month_l = UI.label("", 1, UI.DIM)
+	month_l.position = Vector2(44, 27)
+	add_child(month_l)
 	clock_l = UI.label("09:30", 2, UI.CREAM)
 	clock_l.position = Vector2(176, 12)
 	add_child(clock_l)
@@ -57,14 +65,20 @@ func setup(game) -> void:
 	coin.position = Vector2(340, 14)
 	add_child(coin)
 	money_l = UI.label("5 000 €", 2, UI.GOLD_L)
-	money_l.position = Vector2(362, 12)
+	money_l.position = Vector2(362, 8)
 	add_child(money_l)
+	fonds_l = UI.label("", 1, UI.DIM)
+	fonds_l.position = Vector2(362, 27)
+	add_child(fonds_l)
 	stars = StarBar.new()
 	stars.position = Vector2(566, 14)
 	add_child(stars)
 	rating_l = UI.label("", 1, UI.DIM)
-	rating_l.position = Vector2(640, 17)
+	rating_l.position = Vector2(640, 10)
 	add_child(rating_l)
+	prestige_l = UI.label("", 1, UI.DIM)
+	prestige_l.position = Vector2(566, 27)
+	add_child(prestige_l)
 	var names := ["pause", "x1", "x2", "x4"]
 	var vals := [0, 1, 2, 4]
 	for i in 4:
@@ -156,9 +170,23 @@ func setup(game) -> void:
 	log_l = UI.label("", 1, UI.CREAM)
 	log_l.position = Vector2(24, 450)
 	add_child(log_l)
-	var help := UI.label("ZQSD / flèches : bouger     E : agir\nMaintenir E : caisse et flaques\nEspace : pause     1 2 3 4 : pause x1 x2 x4\nMolette : zoom x1 / x2", 1, UI.DIM)
-	help.position = Vector2(690, 450)
-	add_child(help)
+	open_btn = UI.small_button("OUVRIR LES PORTES", "gold", Vector2(246, 26))
+	open_btn.position = Vector2(694, 446)
+	open_btn.pressed.connect(func(): g.open_doors())
+	add_child(open_btn)
+	phase_l = UI.label("", 1, UI.DIM)
+	phase_l.position = Vector2(700, 453)
+	add_child(phase_l)
+	var tools := [["Équipe", "F2"], ["Finances", "F3"], ["Bâtir", "Tab"], ["Aide", "F1"]]
+	for i in 4:
+		var tb := UI.small_button(tools[i][0], "gold", Vector2(58, 26))
+		tb.position = Vector2(694 + i * 63, 480)
+		var nm: String = tools[i][0]
+		tb.pressed.connect(func(): tool_pressed(nm))
+		add_child(tb)
+	var hint2 := UI.label("F2 Équipe   F3 Finances   Tab Bâtir   F1 Aide", 1, UI.DIM)
+	hint2.position = Vector2(694, 512)
+	add_child(hint2)
 	# --- invite d'action
 	prompt_bg = UI.panel(Rect2(0, 0, 200, 22), "ui_panel_slim", 6)
 	prompt_bg.visible = false
@@ -184,6 +212,11 @@ func _process(delta: float) -> void:
 	var avg := PrestigeManager.rating()
 	stars.set_value(avg)
 	rating_l.text = "%.1f  Note" % avg
+	month_l.text = "%s · semaine %d" % [TimeManager.month_name(), TimeManager.week() % 4 + 1] if false else "%s · an %d" % [TimeManager.month_name(), TimeManager.year()]
+	var fonds: float = 1500.0
+	fonds_l.text = "Fonds de roulement : %s" % Data.money(fonds)
+	fonds_l.add_theme_color_override("font_color", UI.RED if g.money < fonds else UI.DIM)
+	prestige_l.text = "Prestige : %d pts" % int(PrestigeManager.points)
 	var cr: Array = PrestigeManager.criteria()
 	for i in 4:
 		crit_bars[i].set_value(cr[i] / 5.0)
@@ -212,6 +245,10 @@ func _process(delta: float) -> void:
 		var e: Dictionary = g.log_lines[i]
 		lines += "%s  %s\n" % [e["t"], e["txt"]]
 	log_l.text = lines
+	var prep: bool = g.phase == "prep"
+	open_btn.visible = prep
+	phase_l.visible = not prep
+	phase_l.text = "Salle ouverte" if g.phase == "play" else ("Fermeture en cours" if g.phase == "closing" else "")
 	_update_ob(delta)
 	_update_prompt()
 	_update_card()
@@ -356,6 +393,15 @@ func _update_card() -> void:
 		mp = g.world_to_screen(c.position)
 	card.position = Vector2(clampf(mp.x + 16, 232, 728 - 176), clampf(mp.y + 12, 52, 428 - 128))
 
+func tool_pressed(nm: String) -> void:
+	if bilan_open:
+		return
+	match nm:
+		"Équipe": modals.open_staff()
+		"Aide": modals.open_help()
+		"Finances": g.msg("Finances : arrive à l'étape M1.7.", UI.DIM)
+		"Bâtir": g.msg("Construction : arrive à l'étape M1.6.", UI.DIM)
+
 # ------------------------------------------------------------------ mini-jeux
 func open_repair(m) -> void:
 	modals.open_repair(m)
@@ -382,6 +428,7 @@ func show_bilan(b: Dictionary) -> void:
 		["Gains versés", "-" + Data.money(st["gains"])],
 		["Recettes brutes", Data.money(b["brut"])],
 		["Loyer + électricité", "-" + Data.money(b["charges"])],
+		["Salaires", "-" + Data.money(b["salaires"])],
 		["Taxe (12 %)", "-" + Data.money(b["taxe"])],
 		["BÉNÉFICE NET", Data.money(b["net"])],
 	]
@@ -437,3 +484,11 @@ func _next() -> void:
 	bilan_ui.queue_free()
 	g.speed = 1
 	g.next_day()
+
+func _input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and not g.minigame_open and not bilan_open:
+		match e.physical_keycode:
+			KEY_F1: modals.open_help()
+			KEY_F2: modals.open_staff()
+			KEY_F3: tool_pressed("Finances")
+			KEY_TAB: tool_pressed("Bâtir")

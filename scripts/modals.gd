@@ -59,6 +59,139 @@ func close() -> void:
 		g.speed = prev_speed
 		prev_speed = -1
 
+# ------------------------------------------------------------------ aide
+func open_help() -> void:
+	if g.minigame_open:
+		return
+	kind = "help"
+	_begin("Aide", 250)
+	var txt := "ZQSD / flèches : se déplacer      E : agir\nCaisse : taper E = 3 boutons (risqué), maintenir E = sûr\nFlaques : maintenir E 1,5 s      Machine en panne : E\nClient rouge (85 %+) : E pour le calmer\n\nEspace / P : pause      1 2 3 4 : pause, x1, x2, x4\nMolette : zoom x1 / x2      Échap : fermer\nF2 : Équipe      F3 : Finances      Tab : Bâtir      F1 : Aide"
+	var l := UI.label(txt, 1, UI.CREAM)
+	l.position = Vector2(300, 212)
+	ui.add_child(l)
+	var b := UI.small_button("Fermer", "red", Vector2(100, 28))
+	b.position = Vector2(560, 252 + 70)
+	b.pressed.connect(close)
+	ui.add_child(b)
+
+# ------------------------------------------------------------------ équipe (recrutement, planning, formation)
+func open_staff() -> void:
+	if g.minigame_open:
+		return
+	kind = "staff"
+	g.minigame_open = true
+	if GameManager.settings.get("slow_on_minigame", true) and g.speed > 1:
+		prev_speed = g.speed
+		g.speed = 1
+	_staff_build()
+
+func _staff_build() -> void:
+	if ui != null:
+		ui.queue_free()
+	ui = Control.new()
+	ui.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(ui)
+	var shade := ColorRect.new()
+	shade.color = Color(0, 0, 0, 0.6)
+	shade.size = Vector2(960, 540)
+	ui.add_child(shade)
+	ui.add_child(UI.panel(Rect2(80, 30, 800, 480), "ui_panel", 8))
+	var tl := UI.label("ÉQUIPE", 2, UI.GOLD)
+	tl.position = Vector2(100, 46)
+	ui.add_child(tl)
+	var sal := UI.label("Salaires : %s / jour    Trésorerie : %s" % [Data.money(StaffManager.daily_salaries()), Data.money(g.money)], 1, UI.CREAM)
+	sal.position = Vector2(250, 52)
+	ui.add_child(sal)
+	var can_train: bool = g.phase == "prep" and (g.day % 7) < 2
+	# colonne gauche : équipe
+	var l1 := UI.label("MON ÉQUIPE", 1, UI.GOLD)
+	l1.position = Vector2(100, 82)
+	ui.add_child(l1)
+	var y := 100
+	if StaffManager.roster.is_empty():
+		var nl := UI.label("Personne pour l'instant. Tu fais tout toi-même.", 1, UI.DIM)
+		nl.position = Vector2(100, y + 4)
+		ui.add_child(nl)
+	for e in StaffManager.roster:
+		_staff_card(e, 100, y, 380, false, can_train)
+		y += 66
+	# colonne droite : candidats
+	var l2 := UI.label("CANDIDATS DU JOUR", 1, UI.GOLD)
+	l2.position = Vector2(500, 82)
+	ui.add_child(l2)
+	y = 100
+	if g.phase != "prep":
+		var hl := UI.label("Les entretiens se font avant l'ouverture.", 1, UI.DIM)
+		hl.position = Vector2(500, y + 4)
+		ui.add_child(hl)
+	else:
+		for e in StaffManager.pool:
+			_staff_card(e, 500, y, 360, true, false)
+			y += 66
+	var note := UI.label("Embauche = 1,5 x le salaire du jour. Un employé tient 9 h : jour 09:30-18:30, nuit 18:30-03:30.\nFormation : lundi et mardi, avant l'ouverture. L'employé est absent le jour suivant.", 1, UI.DIM)
+	note.position = Vector2(100, 462)
+	ui.add_child(note)
+	var cl := UI.small_button("Fermer", "red", Vector2(100, 28))
+	cl.position = Vector2(764, 470)
+	cl.pressed.connect(close)
+	ui.add_child(cl)
+
+func _staff_card(e: Dictionary, x: int, y: int, w: int, hire: bool, can_train: bool) -> void:
+	ui.add_child(UI.nine("ui_panel_slim", Rect2(x, y, w, 60), 6))
+	var ic := TextureRect.new()
+	var at := AtlasTexture.new()
+	at.atlas = UI.tex("char_" + StaffManager.ROLES[e["role"]]["look"])
+	at.region = Rect2(0, 0, 32, 32)
+	ic.texture = at
+	ic.position = Vector2(x + 6, y + 14)
+	ui.add_child(ic)
+	var tr: Dictionary = StaffManager.TRAITS[e["trait"]]
+	var info := "%s — %s  Niv.%d\n%s : %s\n%d €/jour" % [e["nom"], StaffManager.ROLES[e["role"]]["nom"], e["niveau"], tr["nom"], tr["desc"], StaffManager.salary(e)]
+	if not hire:
+		info = "%s — %s  Niv.%d\n%s    Énergie %d %%\n%d €/jour  %s" % [e["nom"], StaffManager.ROLES[e["role"]]["nom"], e["niveau"], tr["nom"], int(e["energie"]), StaffManager.salary(e), "(absent demain)" if e["absent"] > 0 else ""]
+	var l := UI.label(info, 1, UI.CREAM)
+	l.position = Vector2(x + 44, y + 7)
+	ui.add_child(l)
+	if hire:
+		var cost := StaffManager.hire_cost(e)
+		var b := UI.small_button("Embaucher %d €" % cost, "gold", Vector2(110, 24))
+		b.position = Vector2(x + w - 118, y + 18)
+		b.disabled = g.money < cost
+		b.pressed.connect(func():
+			g.money -= cost
+			StaffManager.hire(e)
+			g.ob.amelioration = true
+			UI.sfx("buy")
+			g.msg("%s rejoint l'équipe (%s)." % [e["nom"], StaffManager.ROLES[e["role"]]["nom"]], UI.GOLD_L)
+			_staff_build())
+		ui.add_child(b)
+	else:
+		var sb := UI.small_button("Jour" if e["shift"] == "jour" else "Nuit", "gold", Vector2(50, 22))
+		sb.position = Vector2(x + w - 112, y + 6)
+		sb.pressed.connect(func():
+			e["shift"] = "nuit" if e["shift"] == "jour" else "jour"
+			_staff_build())
+		ui.add_child(sb)
+		var fb := UI.small_button("Renvoyer", "red", Vector2(56, 22))
+		fb.position = Vector2(x + w - 58, y + 6)
+		fb.pressed.connect(func():
+			StaffManager.roster.erase(e)
+			g.msg("%s a quitté l'équipe." % e["nom"], UI.DIM)
+			_staff_build())
+		ui.add_child(fb)
+		var tc := StaffManager.train_cost(e)
+		var tb := UI.small_button("Former %d €" % tc, "gold", Vector2(108, 22))
+		tb.position = Vector2(x + w - 112, y + 32)
+		tb.disabled = not can_train or e["niveau"] >= 3 or g.money < tc or e["absent"] > 0
+		tb.pressed.connect(func():
+			g.money -= tc
+			e["niveau"] += 1
+			e["absent"] = 1
+			UI.sfx("buy")
+			g.msg("%s part en formation : niveau %d demain, absent 1 jour." % [e["nom"], e["niveau"]], UI.GOLD_L)
+			_staff_build())
+		ui.add_child(tb)
+
 # ------------------------------------------------------------------ réparation
 func open_repair(m) -> void:
 	if g.minigame_open:
@@ -90,7 +223,7 @@ func open_repair(m) -> void:
 		p.color = Color("3a2a34")
 		ui.add_child(p)
 		pips.append(p)
-	var cancel := UI.button("Laisser", "red", Vector2(100, 30))
+	var cancel := UI.small_button("Laisser", "red", Vector2(100, 30))
 	cancel.position = Vector2(550, 286)
 	cancel.pressed.connect(close)
 	ui.add_child(cancel)
@@ -155,7 +288,7 @@ func open_cash(c) -> void:
 		b.position = Vector2(296 + i * 124, 262)
 		b.pressed.connect(func(): _cash_pick(i))
 		ui.add_child(b)
-	var cancel := UI.button("Plus tard", "red", Vector2(100, 28))
+	var cancel := UI.small_button("Plus tard", "red", Vector2(100, 28))
 	cancel.position = Vector2(550, 312)
 	cancel.pressed.connect(close)
 	ui.add_child(cancel)
@@ -189,12 +322,12 @@ func open_calm(c) -> void:
 	emp_bar.position = Vector2(310, 252)
 	ui.add_child(emp_bar)
 	var amt: int = g.comp_amount(c)
-	var b := UI.button("Geste : %d €" % amt, "gold", Vector2(200, 34))
+	var b := UI.small_button("Geste : %d €" % amt, "gold", Vector2(200, 34))
 	b.position = Vector2(296, 284)
 	b.disabled = c.comped
 	b.pressed.connect(func(): _comp(c, amt))
 	ui.add_child(b)
-	var cancel := UI.button("Laisser", "red", Vector2(100, 34))
+	var cancel := UI.small_button("Laisser", "red", Vector2(100, 34))
 	cancel.position = Vector2(550, 284)
 	cancel.pressed.connect(close)
 	ui.add_child(cancel)

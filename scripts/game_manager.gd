@@ -20,3 +20,4 @@ func new_game(d: String = "standard") -> void:
 	TimeManager.reset()
 	EconomyManager.reset(diff()["capital"])
 	PrestigeManager.reset()
+	StaffManager.reset()

@@ -11,6 +11,9 @@ func _ready() -> void:
 	if "--test" in args:
 		_test()
 		return
+	if "--test-staff" in args:
+		_test_staff()
+		return
 	if "--auto" in args:
 		_auto(args)
 		return
@@ -114,6 +117,8 @@ func _shot(args: PackedStringArray) -> void:
 		for a in args:
 			if a.begins_with("--wait="):
 				wait = float(a.substr(7))
+		if not args.has("--prep"):
+			lg.open_doors()
 		lg.speed = 1
 		await get_tree().create_timer(wait).timeout
 		print("LIVE t=", lg.t, " arrivals=", lg.arrivals.slice(0, 5), " clients=", lg.clients.size(), " first_arr=", lg.arr_i)
@@ -125,8 +130,13 @@ func _shot(args: PackedStringArray) -> void:
 		add_child(g)
 		current = g
 		g.speed = 0
+		if args.has("--hire"):
+			for role in ["caissier", "technicien", "entretien"]:
+				StaffManager.hire({"id": 900 + StaffManager.roster.size(), "nom": role, "role": role, "niveau": 1, "trait": "rapide", "shift": "jour", "energie": 100.0, "absent": 0})
+		if not args.has("--prep"):
+			g.open_doors()
 		var tt := 0.0
-		while g.t < at:
+		while g.t < at and g.phase != "prep":
 			g.step(0.1)
 		if scene == "bilan":
 			g.t = 1125.0
@@ -166,6 +176,7 @@ func _test() -> void:
 	var g := Game.new()
 	add_child(g)
 	g.speed = 0
+	g.open_doors()
 	var ok := true
 	# 1) caisse : un client en file, joueur au comptoir, E maintenu
 	g.step(0.1)
@@ -246,4 +257,35 @@ func _test() -> void:
 	g._actions(0.1)
 	Input.action_release("interact")
 	print("TEST achat machine 4: ", g.machines[3].owned, " caisse=", g.money)
+	get_tree().quit()
+
+func _test_staff() -> void:
+	var g := Game.new()
+	add_child(g)
+	g.speed = 0
+	for role in ["caissier", "technicien", "entretien"]:
+		StaffManager.hire({"id": 900 + StaffManager.roster.size(), "nom": role, "role": role, "niveau": 1, "trait": "rapide", "shift": "jour", "energie": 100.0, "absent": 0})
+	print("TEST équipe: %d employés, salaires %d €/j" % [StaffManager.roster.size(), StaffManager.daily_salaries()])
+	g.open_doors()
+	g.machines[0].set_state("broken")
+	g.machines[0].broke_t = 0.0
+	g._spawn_puddle(true)
+	g._spawn_puddle(true)
+	var served0: int = g.st["servis"]
+	for i in 600:
+		g.step(0.5)
+	var broken := 0
+	for m in g.machines:
+		if m.state == "broken":
+			broken += 1
+	print("TEST staff: machines en panne=", broken, " flaques=", g.puddles.size(), " arrivées=", g.st["arrivees"], " servis=", g.st["servis"], " nœuds=", g.staff_nodes.size())
+	g.t = 1125.0
+	g.step(0.1)
+	for i in 400:
+		g.step(0.5)
+		if g.phase == "bilan":
+			break
+	print("TEST bilan: phase=", g.phase, " salaires=", g.last_bilan.get("salaires", -1), " net_av_taxe=", int(g.last_bilan.get("net_avant_taxe", 0)))
+	g.next_day()
+	print("TEST prep: phase=", g.phase, " candidats=", StaffManager.pool.size())
 	get_tree().quit()

@@ -18,6 +18,7 @@ var reels: Reels
 var result_node: Node2D
 var history: Array = []     # derniers tours : {mult, mise, gain}
 var model := "rouillee"
+var tech = null
 
 func setup(game, i: int, t: Vector2i, is_owned: bool) -> void:
 	g = game

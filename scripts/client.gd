@@ -113,6 +113,7 @@ var comped := false
 var dialogued := false
 var max_puddles := 0
 var witness := false
+var unpleasant := false
 
 func _draw() -> void:
 	if frust > 8.0 and state != S.REFUSED:

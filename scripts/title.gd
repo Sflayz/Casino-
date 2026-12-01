@@ -24,12 +24,12 @@ func _ready() -> void:
 		add_child(s)
 		letters.append({"sprite": s, "ch": ch, "dead": dead.has(ch)})
 	var sub := UI.label("LE TAUDIS", 3, UI.GOLD_L)
-	sub.position = Vector2(0, 290)
+	sub.position = Vector2(0, 262)
 	sub.size = Vector2(960, 40)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(sub)
 	var sub2 := UI.label("Chapitre 1 — 5 000 € et trois machines rouillées", 2, UI.DIM)
-	sub2.position = Vector2(0, 340)
+	sub2.position = Vector2(0, 306)
 	sub2.size = Vector2(960, 30)
 	sub2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(sub2)

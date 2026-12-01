@@ -696,6 +696,18 @@ func _fin_build() -> void:
 		var dcm: float = g.derby_commission()
 		_kv(body, "État", "En panne : technicien ou réparation (F)" if g.derby.state == "broken" else "Ouvert, course toutes les 4 min — commission %d %%" % int(round(dcm * 100.0)), UI.RED if g.derby.state == "broken" else UI.GREEN)
 		_kv(body, "Courses pariées", "%d   gain net du casino : %d €" % [int(g.st["derby_courses"]), int(g.st["derby_net"])])
+		var dlocked: bool = g.phase == "play" or g.phase == "closing"
+		var dr := _hbox(body, 6)
+		var dl := UI.label("Commission", 1, UI.DIM)
+		dl.custom_minimum_size.x = 190 - 6
+		dr.add_child(dl)
+		for cv in [0.08, 0.11, 0.13, 0.15]:
+			var cvv: float = cv
+			var cb := _btn(dr, "%d %%" % int(round(cvv * 100.0)), "red" if absf(dcm - cvv) < 0.001 else "gold", 56, func():
+				g.derby_comm = cvv
+				_fin_build())
+			cb.disabled = dlocked
+		_kv(body, "Cotes affichées", "  ".join(Derby.odds(dcm).map(func(x): return "x%s" % str(snappedf(x, 0.1)))))
 	if not g.roul.is_empty():
 		_sec(body, "ROULETTE EUROPÉENNE")
 		var rlv: int = g.croupier_level("roul")

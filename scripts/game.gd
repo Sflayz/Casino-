@@ -734,7 +734,8 @@ func try_derby(c: Client) -> bool:
 	var b: Dictionary = Data.g("derby")
 	if c.budget < float(b["budget_min"]):
 		return false
-	if Data.rng.randf() >= float(b["proba_visite"].get(c.profil, 0.2)):
+	var dmult: float = clampf(1.0 - (derby_commission() - float(b["comm"])) * 5.0, 0.85, 1.15)   # commission basse = plus de joueurs (hypothèse)
+	if Data.rng.randf() >= float(b["proba_visite"].get(c.profil, 0.2)) * dmult:
 		c.derby_refused = true
 		return false
 	var seat = null

@@ -495,7 +495,7 @@
     "frust_gain": -3.0
   },
   "extension1": {
-    "_note": "GDD v19 s6 : 5 000 EUR, salle 24x12, 10 slots (Petit Club). 'Chaque extension augmente le loyer et l'electricite' : valeurs HYPOTHESES.",
+    "_note": "GDD v19 s6 : 5 000 EUR, salle 24x12, 10 slots (Petit Club), loyer +600 EUR/mois (corrige : j'avais mis x1,4 par erreur). Electricite +40 EUR/mois : HYPOTHESE.",
     "prix": 5000,
     "cols": 24,
     "slots_supplementaires": [
@@ -504,8 +504,8 @@
       19,
       21
     ],
-    "loyer_x": 1.4,
-    "electricite_mois": 40
+    "electricite_mois": 40,
+    "loyer_plus": 600
   },
   "deco": {
     "_note": "GDD v19 s6 : Poubelle design 120 EUR, -40 % de salissure dans 4 tuiles (cumul non : on prend la poubelle la plus proche).",

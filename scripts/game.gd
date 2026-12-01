@@ -1335,7 +1335,7 @@ func expand_room(quiet := false) -> void:
 		UI.sfx("buy")
 
 func rent_mult() -> float:
-	return float(Data.g("extension1.loyer_x")) if GameManager.extension >= 1 else 1.0
+	return 1.0 + float(Data.g("extension1.loyer_plus")) / float(Data.g("charges.loyer_mois")) if GameManager.extension >= 1 else 1.0
 
 # Entretien préventif : l'effet du technicien s'estompe avec le temps.
 func _care_tick(dm: float) -> void:

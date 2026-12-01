@@ -954,7 +954,7 @@ func _test_ext() -> void:
 	g.put_machine(m, Vector2i(21, 2))
 	m.owned = true
 	var r2: bool = g.solid.has(Vector2i(21, 2))
-	print("TEST extension : salle 24, 10 machines, loyer x%.1f, chemin jusqu'à l'aile=%s, machine dans l'aile=%s" % [g.rent_mult(), r1, r2])
+	print("TEST extension : salle 24, 10 machines, loyer x%.2f, chemin jusqu'à l'aile=%s, machine dans l'aile=%s" % [g.rent_mult(), r1, r2])
 	print("FIN TEST EXT : %s" % ("OK" if r0 and r1 and r2 else "ECHEC"))
 	get_tree().quit()
 

@@ -35,6 +35,9 @@ func _ready() -> void:
 	if "--test-ext" in args:
 		_test_ext()
 		return
+	if "--test-hotel" in args:
+		_test_hotel()
+		return
 	if "--test-cam" in args:
 		_test_cam()
 		return
@@ -239,6 +242,10 @@ func _shot(args: PackedStringArray) -> void:
 			g.buy_revet("murs")
 			g.put_bin(Vector2i(3, 6), "plante")
 			g.put_bin(Vector2i(10, 8), "statue")
+		if args.has("--hotel"):
+			GameManager.tier = 2
+			g.put_bin(Vector2i(1, 6), "hotel")
+			GameManager.hotel_rooms = 4
 		if args.has("--cam"):
 			GameManager.tier = 2
 			g.put_bin(Vector2i(2, 3), "poste")
@@ -253,6 +260,11 @@ func _shot(args: PackedStringArray) -> void:
 			g.put_table(Vector2i(4, 4))
 		if args.has("--wheel"):
 			g.put_wheel(Vector2i(10, 5))
+		if args.has("--ext3"):
+			GameManager.tier = 3
+			g.expand_room(true)
+			g.expand_room2(true)
+			g.expand_room3(true)
 		if args.has("--ext2"):
 			GameManager.tier = 2
 			g.expand_room(true)
@@ -1348,4 +1360,75 @@ func _test_cam() -> void:
 	DirAccess.remove_absolute(SaveManager.path("3"))
 	print("TEST caméras sauvegarde : %s" % r6)
 	print("FIN TEST CAM : %s" % ("OK" if r0 and r1 and r2 and r3 and r4 and r5 and r6 else "ECHEC"))
+	get_tree().quit()
+
+
+func _test_hotel() -> void:
+	GameManager.new_game("standard")
+	var g := Game.new()
+	g.speed = 0
+	add_child(g)
+	GameManager.tier = 2
+	g.expand_room(true)
+	g.expand_room2(true)
+	g.put_bin(Vector2i(1, 6), "hotel")
+	GameManager.hotel_rooms = 4
+	var r0: bool = g.has_hotel() and g.hotel_free() == 4
+	print("TEST hôtel posé : 4 chambres libres -> %s" % r0)
+	Data.P["hotel"]["proba"]["habitue"] = 1.0
+	for i in 5:
+		var c := Client.new()
+		g.ents.add_child(c)
+		c.setup(g, "habitue", 1.0, 300.0, 0.03)
+		c.started = true
+		g.clients.append(c)
+		g.depart(c, "ruine")
+	var r1: bool = g.hotel_book.size() == 4 and int(g.st["hotel_resa"]) == 4
+	print("TEST réservations : %d chambres prises sur 5 départs (4 max) -> %s" % [g.hotel_book.size(), r1])
+	var cur := Client.new()
+	g.ents.add_child(cur)
+	cur.setup(g, "curieux", 1.0, 100.0, 0.03)
+	cur.started = true
+	g.clients.append(cur)
+	g.hotel_book.clear()
+	g.depart(cur, "ruine")
+	var r2: bool = g.hotel_book.is_empty()
+	print("TEST curieux ne réserve jamais : %s" % r2)
+	g.hotel_book = [2, 1, 3]
+	var m0: float = g.money
+	g.arrivals = []
+	g._hotel_morning()
+	var r3: bool = absf(g.money - m0 - 240.0) < 0.01 and g.hotel_book.size() == 2 and g.arrivals.size() == 3 and absf(float(g.st["hotel_rev"]) - 240.0) < 0.01
+	print("TEST matin : +%.0f € (attendu 240), %d chambres encore occupées, %d clients redescendent -> %s" % [g.money - m0, g.hotel_book.size(), g.arrivals.size(), r3])
+	g.st["bar_marge"] = 10.0
+	g.st["bj_net"] = 20.0
+	g.st["cheat_vole"] = 5.0
+	var r4: bool = absf(g.other_net() - (10.0 + 20.0 + 240.0 - 5.0)) < 0.01
+	print("TEST bilan inclut bar/tables/hôtel/vols : %.0f -> %s" % [g.other_net(), r4])
+	var prest := PrestigeManager.points
+	var rq := Roadmap.reqs(g)
+	var r5: bool = rq.size() == 6 and not Roadmap.can_advance(g)
+	g.put_pok(Vector2i(3, 12))
+	g.put_roul(Vector2i(10, 12))
+	g.put_bin(Vector2i(2, 3), "poste")
+	g.put_bin(Vector2i(8, 6), "camera")
+	Data.P["progression"]["palier3"]["note"] = 0.0
+	var r6: bool = Roadmap.can_advance(g)
+	Roadmap.advance(g)
+	var r7: bool = GameManager.tier == 3
+	print("TEST palier 3 : bloqué sans conditions=%s, débloqué avec=%s, tier=%d" % [r5, r6, GameManager.tier])
+	g.expand_room3()
+	var r8: bool = g.cols == 32 and g.rows == 24 and Game.DOOR == Vector2i(7, 23) and g.machines.size() == 6 + 4 + 6 + 8 and absf(g.rent_mult() - (1.0 + (600.0 + 900.0 + 1200.0) / float(Data.g("charges.loyer_mois")))) < 0.001
+	print("TEST Extension 3 : %dx%d, porte %s, %d slots -> %s" % [g.cols, g.rows, str(Game.DOOR), g.machines.size(), r8])
+	var saved := SaveManager.save("3", g)
+	g.queue_free()
+	GameManager.new_game("standard")
+	var loaded := SaveManager.load_slot("3")
+	var g2 := Game.new()
+	g2.speed = 0
+	add_child(g2)
+	var r9: bool = saved and loaded and g2.cols == 32 and g2.has_hotel() and GameManager.hotel_rooms == 4 and g2.hotel_book.size() == 2 and GameManager.extension == 3
+	DirAccess.remove_absolute(SaveManager.path("3"))
+	print("TEST sauvegarde hôtel + Ext 3 : %s" % r9)
+	print("FIN TEST HOTEL : %s" % ("OK" if r0 and r1 and r2 and r3 and r4 and r5 and r6 and r7 and r8 and r9 else "ECHEC"))
 	get_tree().quit()

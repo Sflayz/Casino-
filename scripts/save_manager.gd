@@ -59,6 +59,8 @@ func save(slot: String, g, next_day := false) -> bool:
 		"tier": GameManager.tier,
 		"renovated": GameManager.renovated,
 		"extension": GameManager.extension,
+		"hotel_rooms": GameManager.hotel_rooms,
+		"hotel_book": g.hotel_book,
 		"sol": GameManager.sol,
 		"mur": GameManager.mur,
 		"mise_min": GameManager.mise_min_set,
@@ -150,6 +152,10 @@ func apply_world(g) -> void:
 		g.expand_room(true)
 	if int(d.get("extension", 0)) >= 2:
 		g.expand_room2(true)
+	if int(d.get("extension", 0)) >= 3:
+		g.expand_room3(true)
+	GameManager.hotel_rooms = int(d.get("hotel_rooms", 0))
+	g.hotel_book = (d.get("hotel_book", []) as Array).map(func(x): return int(x))
 	GameManager.sol = int(d.get("sol", 0))
 	GameManager.mur = int(d.get("mur", 0))
 	g.room_view.queue_redraw()

@@ -364,6 +364,33 @@ func _roadmap_build() -> void:
 			g.expand_room2()
 			_roadmap_build())
 		x2b.disabled = g.money < x2 or g.phase != "prep"
+	_sec(body, "EXTENSION 3 : SALLE 32×24")
+	if GameManager.extension >= 3:
+		_note(body, "Faite : la salle fait 32×24 tuiles, 8 emplacements de machines en plus. Loyer +%d €/mois, électricité +%d €/mois." % [int(Data.g("extension3.loyer_plus")), int(Data.g("extension3.electricite_mois"))], UI.GREEN)
+	elif t < 3 or GameManager.extension < 2:
+		_note(body, "Se débloque au palier 3 (Complexe) après l'Extension 2 : 25 000 €.", UI.DIM)
+	else:
+		var x3: int = int(Data.g("extension3.prix"))
+		_note(body, "La salle passe à 32×24 tuiles, la porte descend. Loyer +%d €/mois et électricité +%d €/mois." % [int(Data.g("extension3.loyer_plus")), int(Data.g("extension3.electricite_mois"))], UI.CREAM)
+		var x3b := _btn(body, "Agrandir la salle : %d €" % x3, "gold", 260, func():
+			g.money -= x3
+			g.expand_room3()
+			_roadmap_build())
+		x3b.disabled = g.money < x3 or g.phase != "prep"
+	_sec(body, "HÔTEL STANDARD")
+	if not g.has_hotel():
+		_note(body, "Palier 2 : ascenseur contre le mur gauche (Bâtir), %d € pour 4 chambres à %d €/nuit. Réservé aux Habitués." % [int(Data.g("deco.hotel.prix")), int(Data.g("hotel.tarif"))], UI.DIM)
+	else:
+		_kv(body, "Chambres", "%d (%d occupées cette nuit)   nuitées du jour : %d €" % [GameManager.hotel_rooms, g.hotel_book.size(), int(g.st["hotel_rev"])])
+		var hmax: int = int(Data.g("hotel.chambres_max"))
+		if GameManager.hotel_rooms < hmax:
+			var hp: int = int(Data.g("hotel.prix_chambre"))
+			var hb := _btn(body, "Chambre supplémentaire : %d €" % hp, "gold", 260, func():
+				g.money -= hp
+				GameManager.hotel_rooms += 1
+				UI.sfx("buy")
+				_roadmap_build())
+			hb.disabled = g.money < hp or g.phase != "prep"
 	_sec(body, "DÉCORATION : SOLS ET MURS")
 	if t < 1:
 		_note(body, "Se débloque au palier 1 (Petit Club). Chaque niveau relève le Prestige.", UI.DIM)
@@ -386,7 +413,7 @@ func _roadmap_build() -> void:
 			_note(body, "Conditions à définir avec le contenu du jalon suivant.")
 		for r in rq:
 			_kv(body, "OK" if r["ok"] else "à faire", r["txt"], UI.GREEN if r["ok"] else UI.CREAM, 60)
-		if t <= 1:
+		if t <= 2:
 			var go := _btn(body, "Passer au %s" % GameManager.TIER_NAMES[t + 1], "gold", 220, func():
 				Roadmap.advance(g)
 				_roadmap_build())

@@ -18,6 +18,12 @@ func _ready() -> void:
 	for y in 18:
 		for x in 24:
 			variant[Vector2i(x, y)] = r.randi() % 2
+	var r2 := RandomNumberGenerator.new()
+	r2.seed = 11
+	for y in 24:
+		for x in 32:
+			if not variant.has(Vector2i(x, y)):
+				variant[Vector2i(x, y)] = r2.randi() % 2
 	z_index = -20
 
 func _draw() -> void:

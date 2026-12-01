@@ -479,7 +479,10 @@
       "machines": 10,
       "note": 2.0
     },
-    "_note2": "GDD s11 (Petit Club -> 2 etoiles) : moquette, 10 slots, 1 Blackjack, Roue, 1 vigile, Bar, mises min. Seuil de note 2,0 = HYPOTHESE."
+    "_note2": "GDD s11 (Petit Club -> 2 etoiles) : moquette, 10 slots, 1 Blackjack, Roue, 1 vigile, Bar, mises min. Seuil de note 2,0 = HYPOTHESE.",
+    "palier3": {
+      "note": 3.0
+    }
   },
   "evenements": {
     "_note": "HYPOTHESE (I11) : 1 evenement tous les 3-5 jours.",
@@ -699,6 +702,9 @@
     },
     "camera": {
       "prix": 600
+    },
+    "hotel": {
+      "prix": 10000
     }
   },
   "vigile": {
@@ -811,5 +817,62 @@
       900
     ],
     "palier_min": 2
+  },
+  "hotel": {
+    "_note": "GDD v19 s6 : Hotel Standard 80 EUR/nuit, 4 chambres de base 10 000 EUR, extensible a 8 chambres (2 500 EUR/chambre), sejours 1-3 nuits, check-out force le dimanche, reserve aux Habitues/Voyageurs/VIP. HYPOTHESES : ascenseur 1x1, proba de reservation 30 % pour l'Habitue, electricite 80 EUR/mois, petit-dejeuner non fait.",
+    "tarif": 80,
+    "chambres": 4,
+    "chambres_max": 8,
+    "prix_chambre": 2500,
+    "sejour": [
+      1,
+      3
+    ],
+    "proba": {
+      "habitue": 0.3
+    },
+    "elec_mois": 80
+  },
+  "extension3": {
+    "_note": "GDD v19 s6 : 25 000 EUR, salle 32x24 (palier 3), loyer +1 200 EUR/mois. HYPOTHESES : 8 emplacements de machines, electricite +80 EUR/mois.",
+    "prix": 25000,
+    "cols": 32,
+    "rows": 24,
+    "loyer_plus": 1200,
+    "electricite_mois": 80,
+    "slots_supplementaires": [
+      [
+        24,
+        2
+      ],
+      [
+        26,
+        2
+      ],
+      [
+        28,
+        2
+      ],
+      [
+        3,
+        19
+      ],
+      [
+        6,
+        19
+      ],
+      [
+        9,
+        19
+      ],
+      [
+        12,
+        19
+      ],
+      [
+        15,
+        19
+      ]
+    ]
   }
 }

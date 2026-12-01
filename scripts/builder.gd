@@ -17,7 +17,7 @@ var ghost_roul: Sprite2D
 var ghost_pok: Sprite2D
 var ghost_bin: Sprite2D
 var model_sel := "rouillee"
-const DECO := ["bin", "plante", "statue", "poste", "camera"]
+const DECO := ["bin", "plante", "statue", "poste", "camera", "hotel"]
 const ITEMS := {
 	"machine": {"nom": "Machine Rouillée 777", "prix": 350.0},
 	"pause": {"nom": "Salle de Pause", "prix": 1200.0},
@@ -32,6 +32,7 @@ const ITEMS := {
 	"statue": {"nom": "Statue", "prix": 600.0},
 	"poste": {"nom": "Poste de surveillance", "prix": 1500.0},
 	"camera": {"nom": "Caméra", "prix": 600.0},
+	"hotel": {"nom": "Hôtel Standard", "prix": 10000.0},
 }
 const RESELL := 0.5
 
@@ -262,6 +263,8 @@ func can_place(kind: String, t: Vector2i) -> bool:
 			return false
 		if kind == "pause" and (g.machine_at(c) != null or g.atm_at(c) != null):
 			return false
+	if kind == "hotel" and t.x != 1:
+		return false
 	if DECO.has(kind):
 		for c in extra:
 			if c.y < 3 or g.pause_cells.has(c) or c == g.entry_tile() or (c.x == 12 and c.y >= 4) or g.machine_at(c) != null:
@@ -388,7 +391,20 @@ func _place_new() -> void:
 		UI.sfx("error")
 		g.msg("Pas assez de trésorerie (%s)." % Data.money(price), UI.RED)
 		return
-	if item == "poste" or item == "camera":
+	if item == "hotel":
+		if GameManager.tier < 2:
+			g.msg("L'Hôtel se débloque au palier 2 (F4).", UI.DIM)
+			UI.sfx("error")
+			return
+		if g.has_hotel():
+			g.msg("Un seul Hôtel Standard.", UI.DIM)
+			UI.sfx("error")
+			return
+		g.money -= price
+		g.put_bin(tile, "hotel")
+		GameManager.hotel_rooms = int(Data.g("hotel.chambres"))
+		g.msg("Hôtel Standard ouvert (-%d €) : %d chambres à %d €/nuit. Les Habitués réservent." % [int(price), GameManager.hotel_rooms, int(Data.g("hotel.tarif"))], UI.GOLD_L)
+	elif item == "poste" or item == "camera":
 		if GameManager.tier < 2:
 			g.msg("La vidéosurveillance se débloque au palier 2 (F4).", UI.DIM)
 			UI.sfx("error")

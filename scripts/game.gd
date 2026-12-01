@@ -1002,7 +1002,7 @@ func entry_tile() -> Vector2i:
 	return DOOR + Vector2i(0, -1)
 
 func fit() -> float:
-	return FIT if rows <= 12 else 0.75
+	return FIT if rows <= 12 else (0.75 if rows <= 18 else 0.58)
 
 func tile_of(p: Vector2) -> Vector2i:
 	return Vector2i(int(floor(p.x / 32.0)), int(floor(p.y / 32.0)))
@@ -1084,6 +1084,7 @@ func _start_day() -> void:
 	phase = "play"
 	EconomyManager.new_day_stats()
 	_gen_arrivals()
+	_hotel_morning()
 	leak_t = Data.rng.randf_range(100, 180) * leak_mult()
 	_roll_event()
 
@@ -1474,6 +1475,50 @@ func breakdown(c: Client, m: Machine) -> void:
 	fx("smoke", m.position + Vector2(0, -36), 6)
 	msg("Panne ! La machine %d crache des étincelles." % (m.idx + 1), UI.RED)
 
+# ------------------------------------------------------------------ Hôtel Standard (C10)
+var hotel_book: Array = []     # une entrée par chambre occupée : nuits restantes
+
+func has_hotel() -> bool:
+	for b in bins_extra:
+		if b["kind"] == "hotel":
+			return true
+	return false
+
+func hotel_free() -> int:
+	return maxi(0, GameManager.hotel_rooms - hotel_book.size())
+
+func _hotel_try_book(c: Client) -> void:
+	if not has_hotel() or hotel_free() <= 0:
+		return
+	var h: Dictionary = Data.g("hotel")
+	var p: float = float(h["proba"].get(c.profil, 0.0))
+	if p <= 0.0 or Data.rng.randf() >= p:
+		return
+	hotel_book.append(Data.rng.randi_range(int(h["sejour"][0]), int(h["sejour"][1])))
+	st["hotel_resa"] += 1
+
+# Au matin : chaque chambre occupée rapporte la nuit, les clients redescendent et jouent.
+func _hotel_morning() -> void:
+	if hotel_book.is_empty() or not has_hotel():
+		hotel_book.clear()
+		return
+	var h: Dictionary = Data.g("hotel")
+	var n := 0
+	var rest: Array = []
+	for nights in hotel_book:
+		money += float(h["tarif"])
+		st["hotel_rev"] += float(h["tarif"])
+		st["hotel_nuits"] += 1
+		n += 1
+		if int(nights) > 1:
+			rest.append(int(nights) - 1)
+	hotel_book = rest
+	for i in n:
+		arrivals.append(Data.rng.randf_range(0.0, 60.0))
+	arrivals.sort()
+	if n > 0:
+		msg("Hôtel : %d client(s) redescendent, +%d € de nuitées." % [n, n * int(h["tarif"])], UI.GOLD_L)
+
 # ------------------------------------------------------------------ caméras et tricheurs (C5 / I10)
 func cam_nodes() -> Array:
 	var out: Array = []
@@ -1509,6 +1554,7 @@ func _cheat_tick(dm: float) -> void:
 			var v: float = c.cheat_rate * dm / 60.0
 			money -= v
 			cheat_stolen += v
+			st["cheat_vole"] += v
 			c.cheat_vole += v
 			c.cheat_t += dm
 			if c.cheat_t >= float(Data.g("cameras.intervalle_min")):
@@ -1547,6 +1593,10 @@ func expel_cheater(c: Client, txt: String) -> void:
 	c.state = Client.S.LEAVE
 	c.go_to(DOOR)
 	c.set_bubble(-1)
+
+# Recettes hors machines (bar, Roue, tables, hôtel) moins les vols de tricheurs : elles entrent dans le bilan.
+func other_net() -> float:
+	return float(st["bar_marge"]) + float(st["roue_ca"]) - float(st["roue_lots"]) + float(st["bj_net"]) + float(st["roul_net"]) + float(st["pok_net"]) + float(st["hotel_rev"]) - float(st["cheat_vole"])
 
 func vigile_present() -> bool:
 	for s in staff_nodes.values():
@@ -1616,6 +1666,8 @@ func depart(c: Client, raison: String) -> void:
 			st["gagnants"] += 1
 		if c.gros > 0:
 			st["gros_gains"] += 1
+		if raison != "incident" and not c.cheater:
+			_hotel_try_book(c)
 		c.raison_sad = profit > 0 and raison == "ruine"
 		if raison == "ruine":
 			c.raison_sad = true
@@ -1693,6 +1745,8 @@ func rent_mult() -> float:
 		plus += float(Data.g("extension1.loyer_plus"))
 	if GameManager.extension >= 2:
 		plus += float(Data.g("extension2.loyer_plus"))
+	if GameManager.extension >= 3:
+		plus += float(Data.g("extension3.loyer_plus"))
 	return 1.0 + plus / float(Data.g("charges.loyer_mois"))
 
 # Extension 2 : la salle passe de 24×12 à 24×18. Le mur du bas disparaît, la porte descend en (7, 17).
@@ -1733,6 +1787,43 @@ func expand_room2(quiet := false) -> void:
 		msg("Extension 2 terminée : la salle fait maintenant 24×18 tuiles (6 emplacements de machines en plus).", UI.GOLD_L)
 		UI.sfx("buy")
 
+# Extension 3 : 24×18 -> 32×24. Murs droit et bas déplacés, porte en (7, 23).
+func expand_room3(quiet := false) -> void:
+	if cols >= 32:
+		return
+	var ex: Dictionary = Data.g("extension3")
+	var old_cols := cols
+	var old_rows := rows
+	for y in range(1, old_rows - 1):
+		solid.erase(Vector2i(old_cols - 1, y))
+	for x in range(1, old_cols - 1):
+		solid.erase(Vector2i(x, old_rows - 1))
+	cols = int(ex["cols"])
+	rows = int(ex["rows"])
+	for y in rows:
+		for x in cols:
+			if y == rows - 1 or x == 0 or x == cols - 1:
+				solid[Vector2i(x, y)] = true
+	DOOR = Vector2i(7, rows - 1)
+	solid.erase(DOOR)
+	door_light.position = Vector2(DOOR.x * 32 - 16, DOOR.y * 32 - 48)
+	room_view.cols = cols
+	room_view.rows = rows
+	room_view.queue_redraw()
+	var base := machines.size()
+	for i in (ex["slots_supplementaires"] as Array).size():
+		var sl: Array = ex["slots_supplementaires"][i]
+		var m := Machine.new()
+		ents.add_child(m)
+		m.setup(self, base + i, Vector2i(int(sl[0]), int(sl[1])), false)
+		machines.append(m)
+	set_zoom(fit())
+	_rebuild_astar()
+	GameManager.extension = 3
+	if not quiet:
+		msg("Extension 3 terminée : la salle fait maintenant 32×24 tuiles (8 emplacements de machines en plus).", UI.GOLD_L)
+		UI.sfx("buy")
+
 # Entretien préventif : l'effet du technicien s'estompe avec le temps.
 func _care_tick(dm: float) -> void:
 	var d: float = float(Data.g("maintenance.duree_effet_min"))
@@ -1762,6 +1853,9 @@ func remove_bin(t: Vector2i) -> void:
 	var b: Variant = bin_at(t)
 	if b == null:
 		return
+	if b["kind"] == "hotel":
+		GameManager.hotel_rooms = 0
+		hotel_book.clear()
 	b["node"].queue_free()
 	bins_extra.erase(b)
 	solid.erase(t)
@@ -1807,7 +1901,7 @@ func refresh_prestige() -> void:
 	var pts := 0.0
 	for b in bins_extra:
 		var k: String = b["kind"]
-		if k == "bin" or k == "poste" or k == "camera":
+		if k == "bin" or k == "poste" or k == "camera" or k == "hotel":
 			continue
 		cnt[k] = int(cnt.get(k, 0)) + 1
 		if cnt[k] <= int(Data.g("deco.max_par_type")):
@@ -1968,9 +2062,9 @@ func _end_day() -> void:
 	var cf: Dictionary = Data.g("charges")
 	var couts: float = GameManager.diff()["couts"]
 	var loyer: float = cf["loyer_mois"] * couts * rent_mult()
-	var elec: float = n * float(Data.g("machines.electricite_mois")) + atms.size() * float(Data.g("atm.electricite_mois")) + (float(Data.g("bar.electricite_mois")) if not bar.is_empty() else 0.0) + (float(Data.g("roue.electricite_mois")) if not wheel.is_empty() else 0.0) + (float(Data.g("blackjack.electricite_mois")) if not table.is_empty() else 0.0) + (float(Data.g("roulette.electricite_mois")) if not roul.is_empty() else 0.0) + (float(Data.g("poker.electricite_mois")) if not pok.is_empty() else 0.0) + (float(Data.g("cameras.elec_poste")) if has_poste() else 0.0) + cam_count() * float(Data.g("cameras.elec_camera")) + (float(Data.g("extension1.electricite_mois")) if GameManager.extension >= 1 else 0.0) + (float(Data.g("extension2.electricite_mois")) if GameManager.extension >= 2 else 0.0)
+	var elec: float = n * float(Data.g("machines.electricite_mois")) + atms.size() * float(Data.g("atm.electricite_mois")) + (float(Data.g("bar.electricite_mois")) if not bar.is_empty() else 0.0) + (float(Data.g("roue.electricite_mois")) if not wheel.is_empty() else 0.0) + (float(Data.g("blackjack.electricite_mois")) if not table.is_empty() else 0.0) + (float(Data.g("roulette.electricite_mois")) if not roul.is_empty() else 0.0) + (float(Data.g("poker.electricite_mois")) if not pok.is_empty() else 0.0) + (float(Data.g("hotel.elec_mois")) if has_hotel() else 0.0) + (float(Data.g("cameras.elec_poste")) if has_poste() else 0.0) + cam_count() * float(Data.g("cameras.elec_camera")) + (float(Data.g("extension1.electricite_mois")) if GameManager.extension >= 1 else 0.0) + (float(Data.g("extension2.electricite_mois")) if GameManager.extension >= 2 else 0.0) + (float(Data.g("extension3.electricite_mois")) if GameManager.extension >= 3 else 0.0)
 	var prov: float = (loyer + elec) / cf["jours_par_mois"]          # provision journalière (indicateur et simu)
-	var brut: float = st["mises"] - st["gains"] + st["atm_frais"]
+	var brut: float = st["mises"] - st["gains"] + st["atm_frais"] + other_net()
 	var salaires: float = StaffManager.daily_salaries() * couts
 	var base: float = brut - prov - salaires
 	var net_equiv: float = base - maxf(0.0, base) * cf["taxe"]
@@ -1984,6 +2078,7 @@ func _end_day() -> void:
 		em.history.pop_front()
 	var mensuel := {}
 	if day % 7 == 6:
+		hotel_book.clear()      # check-out forcé le dimanche
 		# dimanche : prélèvement des charges mensuelles + taxe de 12 % sur le bénéfice mensuel positif
 		var benef: float = em.month["brut"] - em.month["salaires"] - loyer - elec
 		var taxe_m: float = maxf(0.0, benef) * cf["taxe"]
@@ -2046,7 +2141,7 @@ func _settle_debt(base: float) -> void:
 	em.warned_deficit = false
 
 func casino_value() -> float:
-	return EconomyManager.valeur_casino(n_owned(), not pause_room.is_empty()) + atms.size() * float(Data.g("atm.prix")) + (float(Data.g("bar.prix")) if not bar.is_empty() else 0.0) + (float(Data.g("roue.prix")) if not wheel.is_empty() else 0.0) + (float(Data.g("blackjack.prix")) if not table.is_empty() else 0.0) + (float(Data.g("roulette.prix")) if not roul.is_empty() else 0.0) + (float(Data.g("poker.prix")) if not pok.is_empty() else 0.0) + (float(Data.g("extension1.prix")) if GameManager.extension >= 1 else 0.0) + (float(Data.g("extension2.prix")) if GameManager.extension >= 2 else 0.0) + (revet_total()) + bins_extra.reduce(func(a, b): return a + deco_price(b["kind"]), 0.0)
+	return EconomyManager.valeur_casino(n_owned(), not pause_room.is_empty()) + atms.size() * float(Data.g("atm.prix")) + (float(Data.g("bar.prix")) if not bar.is_empty() else 0.0) + (float(Data.g("roue.prix")) if not wheel.is_empty() else 0.0) + (float(Data.g("blackjack.prix")) if not table.is_empty() else 0.0) + (float(Data.g("roulette.prix")) if not roul.is_empty() else 0.0) + (float(Data.g("poker.prix")) if not pok.is_empty() else 0.0) + (float(Data.g("extension1.prix")) if GameManager.extension >= 1 else 0.0) + (float(Data.g("extension2.prix")) if GameManager.extension >= 2 else 0.0) + (float(Data.g("extension3.prix")) if GameManager.extension >= 3 else 0.0) + (float(Data.g("deco.hotel.prix")) + (GameManager.hotel_rooms - 4) * float(Data.g("hotel.prix_chambre")) if has_hotel() else 0.0) + (revet_total()) + bins_extra.reduce(func(a, b): return a + deco_price(b["kind"]), 0.0)
 
 func _check_gameover(base: float) -> void:
 	var em := EconomyManager

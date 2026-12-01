@@ -29,10 +29,18 @@ static func reqs(g) -> Array:
 		out.append({"txt": "Table de Blackjack installée", "ok": not g.table.is_empty()})
 		out.append({"txt": "1 vigile embauché", "ok": vig})
 		out.append({"txt": "Note de %.1f ★ ou plus" % nt2, "ok": PrestigeManager.rating() >= nt2})
+	elif GameManager.tier == 2:
+		var nt3: float = float(Data.g("progression.palier3.note"))
+		out.append({"txt": "Poker installé", "ok": not g.pok.is_empty()})
+		out.append({"txt": "Roulette installée", "ok": not g.roul.is_empty()})
+		out.append({"txt": "Hôtel Standard ouvert", "ok": g.has_hotel()})
+		out.append({"txt": "Poste de surveillance + 1 caméra", "ok": g.has_poste() and g.cam_count() >= 1})
+		out.append({"txt": "Extension 2 faite", "ok": GameManager.extension >= 2})
+		out.append({"txt": "Note de %.1f ★ ou plus" % nt3, "ok": PrestigeManager.rating() >= nt3})
 	return out
 
 static func can_advance(g) -> bool:
-	if GameManager.tier >= 2:
+	if GameManager.tier >= 3:
 		return false
 	for r in reqs(g):
 		if not r["ok"]:
@@ -54,5 +62,7 @@ static func advance(g) -> void:
 	UI.sfx("jackpot", 1.0, -6.0)
 	if GameManager.tier == 1:
 		g.msg("Palier 1 : Petit Club ! Le distributeur de billets est débloqué (Tab pour construire).", UI.GOLD_L)
+	elif GameManager.tier == 2:
+		g.msg("Palier 2 : Établissement ! Plus de clients ; Extension 2, Poker, Roulette, Hôtel et caméras arrivent.", UI.GOLD_L)
 	else:
-		g.msg("Palier 2 : Établissement ! Plus de clients ; Extension 2, Poker, Roulette et caméras arrivent.", UI.GOLD_L)
+		g.msg("Palier 3 : Complexe ! Extension 3 débloquée ; Restaurant, Boutique et Spa arriveront ensuite.", UI.GOLD_L)

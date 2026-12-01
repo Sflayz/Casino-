@@ -245,9 +245,8 @@ func _staff_card(parent: Control, e: Dictionary, hire: bool, can_train: bool) ->
 			_staff_build())
 	else:
 		var r1 := _hbox(bx, 4)
-		_btn(r1, "Jour" if e["shift"] == "jour" else "Nuit", "gold", 50, func():
-			e["shift"] = "nuit" if e["shift"] == "jour" else "jour"
-			_staff_build())
+		var wl := UI.label("Ouverture → fermeture", 1, UI.DIM)
+		r1.add_child(wl)
 		_btn(r1, "Renvoyer", "red", 62, func():
 			StaffManager.roster.erase(e)
 			g.msg("%s a quitté l'équipe." % e["nom"], UI.DIM)

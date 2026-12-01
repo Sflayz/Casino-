@@ -692,8 +692,8 @@ func staff_gone(s: Staff) -> void:
 
 func _sync_staff() -> void:
 	for e in StaffManager.roster:
-		var on_shift: bool = (e["shift"] == "jour" and t < 540.0) or (e["shift"] == "nuit" and t >= 540.0)
-		var present: bool = (phase == "play" or phase == "closing") and on_shift and e["absent"] == 0
+		# Le personnel travaille de l'ouverture à la fermeture, sans partir avant.
+		var present: bool = (phase == "play" or phase == "closing") and e["absent"] == 0
 		var node = staff_nodes.get(e["id"], null)
 		if present and node == null:
 			e["energie"] = 100.0
@@ -861,6 +861,7 @@ func step(dm: float) -> void:
 			_spawn_client()
 			arr_i += 1
 		_litter_tick(dm)
+		_care_tick(dm)
 		leak_t -= dm
 		if leak_t <= 0.0:
 			leak_t = Data.rng.randf_range(100, 180) * leak_mult()
@@ -1176,6 +1177,13 @@ func remove_client(c: Client) -> void:
 	c.queue_free()
 
 # ------------------------------------------------------------------ flaques
+# Entretien préventif : l'effet du technicien s'estompe avec le temps.
+func _care_tick(dm: float) -> void:
+	var d: float = float(Data.g("maintenance.duree_effet_min"))
+	for m in machines:
+		if m.care > 0.0:
+			m.care = maxf(0.0, m.care - dm / d)
+
 # Salissure (I4) : chaque client présent en salle a 5 %/h de laisser un déchet (-40 % près de la poubelle).
 func _litter_tick(dm: float) -> void:
 	var sal: Dictionary = Data.g("salissure")

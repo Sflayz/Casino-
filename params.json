@@ -449,5 +449,16 @@
       "generosite_max": 1.6,
       "promo": 2.0
     }
+  },
+  "maintenance": {
+    "_note": "HYPOTHESES (demande de Flo) : le technicien entretient les machines pendant ses temps libres ; entretien = panne x(1 - reduction) puis l'effet s'estompe sur duree_effet_min.",
+    "duree_effet_min": 240,
+    "reduction_panne": 0.6,
+    "seuil_soin": 0.35,
+    "duree_intervention_min": [
+      7.0,
+      5.5,
+      4.0
+    ]
   }
 }

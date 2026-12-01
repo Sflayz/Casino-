@@ -16,6 +16,7 @@ var win_t := 0.0
 var spark_t := 0.0
 var reels: Reels
 var result_node: Node2D
+var care := 0.0              # entretien préventif (0..1), baisse avec le temps
 var history: Array = []     # derniers tours : {mult, mise, gain}
 var model := "rouillee"
 var tech = null

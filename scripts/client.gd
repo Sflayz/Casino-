@@ -292,6 +292,6 @@ func _play(dm: float) -> void:
 	if raison != "":
 		g.depart(self, raison)
 		return
-	if Data.rng.randf() < m["panne_par_10_tours"] * GameManager.diff()["pannes"] / 10.0:
+	if Data.rng.randf() < m["panne_par_10_tours"] * GameManager.diff()["pannes"] / 10.0 * (1.0 - float(Data.g("maintenance.reduction_panne")) * machine.care):
 		g.breakdown(self, machine)
 	_update_bubble()

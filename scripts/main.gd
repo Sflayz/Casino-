@@ -26,6 +26,9 @@ func _ready() -> void:
 	if "--test-wheel" in args:
 		_test_wheel()
 		return
+	if "--test-care" in args:
+		_test_care()
+		return
 	if "--test-bar" in args:
 		_test_bar()
 		return
@@ -839,4 +842,28 @@ func _test_wheel() -> void:
 	print("TEST roue retirée -> %s" % ("OK" if r4 else "ECHEC"))
 	ok = r0 and r1 and r2 and r3 and r4
 	print("FIN TEST ROUE : %s" % ("OK" if ok else "ECHEC"))
+	get_tree().quit()
+
+
+func _test_care() -> void:
+	GameManager.new_game("standard")
+	var g := Game.new()
+	g.auto = true
+	g.speed = 0
+	add_child(g)
+	StaffManager.roster.append({"id": 91, "nom": "Tec", "role": "technicien", "niveau": 2, "trait": "rapide", "shift": "jour", "energie": 100.0, "absent": 0})
+	StaffManager.roster.append({"id": 92, "nom": "Net", "role": "entretien", "niveau": 1, "trait": "rapide", "shift": "nuit", "energie": 100.0, "absent": 0})
+	g.open_doors()
+	g.arrivals.clear()
+	var care_max := 0.0
+	var gone_early := false
+	for i in 1800:
+		g.step(0.5)
+		for m in g.machines:
+			care_max = maxf(care_max, m.care)
+		if g.phase == "play" and g.t > 30.0 and g.t < 1000.0 and g.staff_nodes.size() < 2:
+			gone_early = true
+	print("TEST entretien : soin max atteint %.2f (attendu > 0.9) -> %s" % [care_max, "OK" if care_max > 0.9 else "ECHEC"])
+	print("TEST présence : personnel (même 'nuit') en salle toute la journée -> %s" % ("OK" if not gone_early else "ECHEC"))
+	print("FIN TEST CARE : %s" % ("OK" if care_max > 0.9 and not gone_early else "ECHEC"))
 	get_tree().quit()

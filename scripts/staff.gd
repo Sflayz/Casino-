@@ -56,7 +56,7 @@ func _step(dm: float) -> bool:
 	return path.is_empty()
 
 func leave() -> void:
-	task = null
+	_free_task()
 	state = "leaving"
 	_go(Vector2(Game.DOOR.x * 32 + 16, Game.DOOR.y * 32 + 16))
 
@@ -66,6 +66,8 @@ func _free_task() -> void:
 			task["claim"] = null
 		elif is_instance_valid(task):
 			task.tech = null
+			if task.reserved == self:
+				task.reserved = null
 	task = null
 
 func tick(dm: float) -> void:
@@ -96,7 +98,7 @@ func tick(dm: float) -> void:
 				state = "idle"
 				_go(_post())
 		"to_task":
-			if task == null or (task is Dictionary and not g.puddles.has(task)) or (not (task is Dictionary) and is_instance_valid(task) and task.state != "broken"):
+			if task == null or (task is Dictionary and not g.puddles.has(task)) or (not (task is Dictionary) and is_instance_valid(task) and task.state != "broken" and task.state != "idle") or (not (task is Dictionary) and is_instance_valid(task) and task.state == "idle" and task.occupant != null):
 				_free_task()
 				state = "idle"
 				_go(_post())
@@ -138,6 +140,19 @@ func _idle(dm: float) -> void:
 					task_need = [8.0, 6.0, 4.0][e["niveau"] - 1]
 					path = g.find_path(g.tile_of(position), Vector2i(m.tile.x, m.tile.y + 1))
 					return
+			# Temps libre : entretien préventif de la machine la moins soignée (libre, hors panne)
+			var best = null
+			for m in g.machines:
+				if m.owned and m.visible and m.state == "idle" and m.occupant == null and m.tech == null and m.care < float(Data.g("maintenance.seuil_soin")):
+					if best == null or m.care < best.care:
+						best = m
+			if best != null:
+				best.tech = self
+				best.reserved = self
+				task = best
+				state = "to_task"
+				task_need = float(Data.g("maintenance.duree_intervention_min")[e["niveau"] - 1])
+				path = g.find_path(g.tile_of(position), Vector2i(best.tile.x, best.tile.y + 1))
 		"entretien":
 			for p in g.puddles:
 				if p.get("claim", null) == null:
@@ -157,6 +172,14 @@ func _work(dm: float) -> void:
 		elif is_instance_valid(task) and task.state == "broken":
 			task.tech = null
 			g.repair_machine(task, false)
+		elif is_instance_valid(task) and task.state == "idle":
+			task.tech = null
+			if task.reserved == self:
+				task.reserved = null
+			task.care = 1.0
+			g.fx("dust", task.position + Vector2(0, -12), 8)
+			g._popup(task.position + Vector2(0, -44), "Entretenue", UI.GREEN, 0)
+			UI.sfx("click", 1.3, -10.0, task.position)
 		task = null
 		state = "idle"
 		_go(_post())

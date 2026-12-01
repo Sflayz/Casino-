@@ -308,6 +308,59 @@ func _cash_pick(i: int) -> void:
 		close()
 
 # ------------------------------------------------------------------ calmer un client
+func open_menu() -> void:
+	if g.minigame_open:
+		return
+	kind = "menu"
+	_menu_build()
+
+func _menu_build(note := "") -> void:
+	if ui != null:
+		ui.queue_free()
+		ui = null
+		g.minigame_open = false
+	_begin("Pause", 330)
+	var y := 296.0
+	var can_save: bool = g.phase == "prep" or g.phase == "bilan"
+	var items := [["Reprendre", "red", close]]
+	for s in ["1", "2", "3"]:
+		var mt := SaveManager.meta(s)
+		var lab := "Sauver : emplacement %s" % s
+		if not mt.is_empty():
+			lab += "  (jour %d)" % mt["jour"]
+		var slot: String = s
+		items.append([lab, "gold", func():
+			var ok := SaveManager.save(slot, g, g.phase == "bilan")
+			_menu_build("Sauvegardé dans l'emplacement %s." % slot if ok else "Échec de la sauvegarde.")])
+	items.append(["Options", "gold", _menu_options])
+	items.append(["Quitter vers le menu", "red", func():
+		close()
+		g.restart()])
+	var i := 0
+	for it in items:
+		var b := UI.small_button(it[0], it[1], Vector2(240, 22))
+		b.position = Vector2(360, y)
+		if i >= 1 and i <= 3:
+			b.disabled = not can_save
+		b.pressed.connect(it[2])
+		ui.add_child(b)
+		y += 26.0
+		i += 1
+	var hint := UI.label(note if note != "" else ("Sauvegarde possible avant l'ouverture et au bilan." if not can_save else "La sauvegarde auto se fait à chaque bilan."), 1, UI.DIM)
+	hint.position = Vector2(300, 244)
+	ui.add_child(hint)
+
+func _menu_options() -> void:
+	if ui != null:
+		ui.queue_free()
+		ui = null
+		g.minigame_open = false
+	_begin("", 300)
+	var op := OptionsUI.new()
+	op.setup(120)
+	op.closed.connect(func(): _menu_build())
+	ui.add_child(op)
+
 func open_finances() -> void:
 	if g.minigame_open:
 		return

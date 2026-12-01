@@ -1,5 +1,7 @@
 extends Control
 signal start
+var menu_root: Control
+var overlay: Control
 var drops: Array = []
 var letters: Array = []
 var t := 0.0
@@ -31,15 +33,8 @@ func _ready() -> void:
 	sub2.size = Vector2(960, 30)
 	sub2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(sub2)
-	var b1 := UI.button("Ouvrir le casino", "red", Vector2(240, 44))
-	b1.position = Vector2(360, 400)
-	b1.pressed.connect(func(): start.emit())
-	add_child(b1)
-	var b2 := UI.button("Quitter", "gold", Vector2(240, 44))
-	b2.position = Vector2(360, 454)
-	b2.pressed.connect(func(): get_tree().quit())
-	add_child(b2)
-	var v := UI.label("prototype v0.1", 1, UI.DIM)
+	_menu()
+	var v := UI.label("prototype v0.2", 1, UI.DIM)
 	v.position = Vector2(10, 524)
 	add_child(v)
 	z_index = 0
@@ -72,3 +67,114 @@ func _draw() -> void:
 	var rain := UI.tex("rain")
 	for d in drops:
 		draw_texture(rain, Vector2(d.x, d.y), Color(1, 1, 1, 0.5))
+
+func _menu() -> void:
+	if menu_root != null:
+		menu_root.queue_free()
+	menu_root = Control.new()
+	add_child(menu_root)
+	var items: Array = []
+	if SaveManager.has_any():
+		items.append(["Continuer", "red", _continue])
+	items.append(["Nouvelle partie", "red" if items.is_empty() else "gold", _new_game_view])
+	if SaveManager.has_any():
+		items.append(["Charger", "gold", _load_view])
+	items.append(["Options", "gold", _options_view])
+	items.append(["Quitter", "gold", func(): get_tree().quit()])
+	var y := 378.0 - (items.size() - 3) * 8.0
+	for it in items:
+		var b := UI.small_button(it[0], it[1], Vector2(240, 28))
+		b.position = Vector2(360, y)
+		b.pressed.connect(it[2])
+		menu_root.add_child(b)
+		y += 34.0
+
+func _open_overlay(title: String, top: float, h: float) -> Control:
+	if overlay != null:
+		overlay.queue_free()
+	overlay = Control.new()
+	overlay.size = Vector2(960, 540)
+	add_child(overlay)
+	var shade := ColorRect.new()
+	shade.color = Color(0, 0, 0, 0.6)
+	shade.size = Vector2(960, 540)
+	overlay.add_child(shade)
+	overlay.add_child(UI.panel(Rect2(250, top, 460, h), "ui_panel", 8))
+	var tl := UI.label(title, 2, UI.GOLD)
+	tl.position = Vector2(272, top + 14)
+	overlay.add_child(tl)
+	return overlay
+
+func _close_overlay() -> void:
+	if overlay != null:
+		overlay.queue_free()
+		overlay = null
+	_menu()
+
+func _continue() -> void:
+	var s := SaveManager.latest()
+	if SaveManager.load_slot(s):
+		start.emit()
+
+func _new_game_view() -> void:
+	var o := _open_overlay("Nouvelle partie", 90, 340)
+	var diffs := [
+		["detendu", "Détendu", "8 000 €. Files +50 %, pannes et frustration −25 %."],
+		["standard", "Standard", "5 000 €. Paramètres de référence du jeu."],
+		["magnat", "Magnat", "3 000 €. Salaires et loyers +20 %. Vance plus agressif."],
+	]
+	var y := 134.0
+	for d in diffs:
+		var b := UI.small_button(d[1], "red" if d[0] == "standard" else "gold", Vector2(110, 30))
+		b.position = Vector2(272, y)
+		var key: String = d[0]
+		b.pressed.connect(func():
+			GameManager.difficulty = key
+			GameManager.resume = false
+			start.emit())
+		o.add_child(b)
+		var l := UI.label(d[2], 1, UI.CREAM)
+		l.position = Vector2(396, y + 9)
+		o.add_child(l)
+		y += 48.0
+	var c := UI.small_button("Retour", "red", Vector2(100, 28))
+	c.position = Vector2(588, 380)
+	c.pressed.connect(_close_overlay)
+	o.add_child(c)
+
+func _load_view() -> void:
+	var o := _open_overlay("Charger", 90, 340)
+	var y := 134.0
+	for s in SaveManager.slots():
+		var m := SaveManager.meta(s)
+		var nm: String = "Sauvegarde auto" if s == "auto" else "Emplacement %s" % s
+		var l := UI.label(nm, 1, UI.GOLD_L)
+		l.position = Vector2(272, y)
+		o.add_child(l)
+		var info := "vide"
+		if not m.is_empty():
+			info = "Jour %d  —  %d €  —  %.1f ★  —  %s" % [m["jour"], m["argent"], m["note"], String(m["diff"]).capitalize()]
+		var il := UI.label(info, 1, UI.CREAM if not m.is_empty() else UI.DIM)
+		il.position = Vector2(272, y + 16)
+		o.add_child(il)
+		if not m.is_empty():
+			var b := UI.small_button("Charger", "gold", Vector2(90, 26))
+			b.position = Vector2(604, y + 2)
+			var slot: String = s
+			b.pressed.connect(func():
+				if SaveManager.load_slot(slot):
+					start.emit())
+			o.add_child(b)
+		y += 54.0
+	var c := UI.small_button("Retour", "red", Vector2(100, 28))
+	c.position = Vector2(588, 380)
+	c.pressed.connect(_close_overlay)
+	o.add_child(c)
+
+func _options_view() -> void:
+	var o := _open_overlay("", 120, 300)
+	o.get_child(2).queue_free()      # le panneau d'options a son propre titre
+	var op := OptionsUI.new()
+	op.setup(120)
+	op.closed.connect(_close_overlay)
+	o.add_child(op)

@@ -76,12 +76,14 @@ func _ready() -> void:
 	_build_viewport()
 	_build_table()
 	_build_world()
+	var loaded := not SaveManager.pending.is_empty()
+	SaveManager.apply_world(self)
 	if auto:
 		_start_day()
 	else:
 		_enter_prep(true)
 		UI.play_music("taudis")
-	if not auto and day == 0 and not GameManager.skip_onboarding:
+	if not auto and ((day == 0 and not GameManager.skip_onboarding and not loaded) or (loaded and ob.active)):
 		_setup_onboarding()
 	if not auto:
 		hud = load("res://scripts/hud.gd").new()
@@ -93,11 +95,12 @@ func _ready() -> void:
 
 func _setup_onboarding() -> void:
 	ob.active = true
-	for i in 3:
+	for i in maxi(0, 3 - ob.flaques):
 		_spawn_puddle(true)
 	var m: Machine = machines[2]
-	m.set_state("broken")
-	m.broke_t = 0.0
+	if not ob.repare and m.owned:
+		m.set_state("broken")
+		m.broke_t = 0.0
 	hint = Hint.new()
 	hint.z_index = 300
 	world.add_child(hint)
@@ -938,6 +941,8 @@ func _end_day() -> void:
 	ob.jour_fini = true
 	UI.sfx("newday", 1.0, -8.0)
 	_check_gameover(base)
+	if phase == "bilan" and not auto:
+		SaveManager.save("auto", self, true)
 	if hud != null:
 		hud.show_bilan(last_bilan)
 

@@ -105,21 +105,21 @@ func play_music(name: String) -> void:
 	_amb.volume_db = -10.0
 	_amb.play()
 
-func sfx(n: String, pitch: float = 1.0, vol: float = -6.0, pos: Vector2 = Vector2.INF) -> void:
+func sfx(n: String, pitch: float = 1.0, vol: float = -6.0, pos: Vector2 = Vector2.INF) -> bool:
 	var now := Time.get_ticks_msec()
 	var crit := n in CRITICAL
 	var cd := COOLDOWN_MS * (2 if mix_speed >= 4 else 1)
 	if not crit and now - int(_last_ms.get(n, -1000)) < cd:
-		return
+		return false
 	if not crit and int(_voice.get(n, 0)) >= POLY:
-		return
+		return false
 	if not crit and mix_speed >= 2:
 		vol -= 3.0 if mix_speed == 2 else 6.0
 	if pos != Vector2.INF and listener != Vector2.INF:
 		var d := pos.distance_to(listener)
-		if d > 300.0:
-			return
-		vol -= clampf(d / 300.0, 0.0, 1.0) * 14.0
+		if d > 700.0:
+			return false
+		vol -= clampf(d / 700.0, 0.0, 1.0) * 8.0
 	if not _snd.has(n):
 		_snd[n] = load("res://assets/sfx/%s.wav" % n)
 	_last_ms[n] = now
@@ -140,6 +140,7 @@ func sfx(n: String, pitch: float = 1.0, vol: float = -6.0, pos: Vector2 = Vector
 	var nm := n
 	var dur: float = _snd[n].get_length() / maxf(0.1, pitch)
 	get_tree().create_timer(dur).timeout.connect(func(): _voice[nm] = maxi(0, int(_voice.get(nm, 0)) - 1))
+	return true
 
 func _sbt(name: String, m: int, top_pad: int = 4, bot_pad: int = 4) -> StyleBoxTexture:
 	var s := StyleBoxTexture.new()

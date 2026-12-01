@@ -11,6 +11,12 @@ func _ready() -> void:
 	if "--test" in args:
 		_test()
 		return
+	if "--test-save" in args:
+		_test_save()
+		return
+	if "--test-audio" in args:
+		_test_audio()
+		return
 	if "--test-fin" in args:
 		_test_fin()
 		return
@@ -367,4 +373,80 @@ func _test_fin() -> void:
 	print("TEST dimanche: mensuel=%s caisse %d->%d -> %s" % [str(mens.keys()), m0, g2.money, "OK" if t6 else "ECHEC"])
 	ok = ok and t6
 	print("FIN TEST FINANCES : %s" % ("OK" if ok else "ECHEC"))
+	get_tree().quit()
+
+func _test_audio() -> void:
+	var ok := true
+	for b in ["Master", "Music", "Ambience", "SFX"]:
+		var i := AudioServer.get_bus_index(b)
+		var good := i != -1 and not AudioServer.is_bus_mute(i) and AudioServer.get_bus_volume_db(i) > -30.0
+		print("TEST bus %s: %s (%s dB)" % [b, "OK" if good else "ECHEC", AudioServer.get_bus_volume_db(i) if i != -1 else "absent"])
+		ok = ok and good
+	UI.play_music("taudis")
+	var mp: bool = UI._music.playing and UI._music.stream != null and UI._amb.playing
+	print("TEST musique + ambiance jouent: %s" % ("OK" if mp else "ECHEC"))
+	ok = ok and mp
+	UI.listener = Vector2(400, 330)
+	var far: bool = UI.sfx("win", 1.0, -10.0, Vector2(100, 90))    # machine d'un coin, avatar à l'autre bout
+	print("TEST son lointain audible: %s" % ("OK" if far else "ECHEC"))
+	ok = ok and far
+	var near: bool = UI.sfx("coin")
+	print("TEST son direct: %s" % ("OK" if near else "ECHEC"))
+	ok = ok and near
+	var spam := 0
+	for i in 10:
+		if UI.sfx("coin"):
+			spam += 1
+	print("TEST anti-cacophonie (rafale bloquée): %s" % ("OK" if spam == 0 else "ECHEC"))
+	ok = ok and spam == 0
+	await get_tree().create_timer(0.3).timeout
+	var again: bool = UI.sfx("coin")
+	print("TEST son rejouable après 300 ms: %s" % ("OK" if again else "ECHEC"))
+	ok = ok and again
+	print("FIN TEST AUDIO : %s" % ("OK" if ok else "ECHEC"))
+	get_tree().quit()
+
+func _test_save() -> void:
+	var ok := true
+	GameManager.new_game("magnat")
+	var g := Game.new()
+	g.speed = 0
+	add_child(g)
+	StaffManager.hire({"id": 950, "nom": "Test", "role": "caissier", "niveau": 2, "trait": "rapide", "shift": "jour", "energie": 100.0, "absent": 0})
+	g.money = 4321.0
+	EconomyManager.debt = 777.0
+	var m4: Machine = g.free_machine()
+	g.money -= 350.0
+	m4.owned = true
+	g.put_machine(m4, Vector2i(5, 6))
+	m4.refresh()
+	g.put_pause(Vector2i(10, 6))
+	g.machines[2].set_state("broken")
+	var saved := SaveManager.save("3", g)
+	print("TEST écriture: %s" % ("OK" if saved else "ECHEC"))
+	ok = ok and saved
+	g.queue_free()
+	GameManager.new_game("standard")
+	var loaded := SaveManager.load_slot("3")
+	var g2 := Game.new()
+	g2.speed = 0
+	add_child(g2)
+	var checks := {
+		"argent": absf(g2.money - 3971.0) < 0.1,
+		"dette": absf(EconomyManager.debt - 777.0) < 0.1,
+		"difficulté": GameManager.difficulty == "magnat",
+		"employé": StaffManager.roster.size() == 1 and StaffManager.roster[0]["niveau"] == 2,
+		"4e machine": g2.machines[3].owned and g2.machines[3].tile == Vector2i(5, 6),
+		"panne conservée": g2.machines[2].state == "broken",
+		"salle de pause": not g2.pause_room.is_empty() and g2.pause_room["tile"] == Vector2i(10, 6),
+		"avis": PrestigeManager.reviews.size() == 10,
+		"slot meta": SaveManager.meta("3").get("jour", 0) == 1,
+	}
+	print("TEST chargement: %s" % ("OK" if loaded else "ECHEC"))
+	ok = ok and loaded
+	for k in checks:
+		print("TEST %s: %s" % [k, "OK" if checks[k] else "ECHEC"])
+		ok = ok and checks[k]
+	print("FIN TEST SAUVEGARDE : %s" % ("OK" if ok else "ECHEC"))
+	DirAccess.remove_absolute(SaveManager.path("3"))
 	get_tree().quit()

@@ -576,4 +576,7 @@ func _input(e: InputEvent) -> void:
 			KEY_F1: modals.open_help()
 			KEY_F2: modals.open_staff()
 			KEY_F3: tool_pressed("Finances")
+			KEY_ESCAPE:
+				if not (g.builder != null and g.builder.active):
+					modals.open_menu()
 			KEY_TAB: tool_pressed("Bâtir")

@@ -11,11 +11,13 @@ var ghost: Sprite2D
 var ghost_pause: Sprite2D
 var ghost_atm: Sprite2D
 var ghost_bar: Sprite2D
+var ghost_wheel: Sprite2D
 const ITEMS := {
 	"machine": {"nom": "Machine Rouillée 777", "prix": 350.0},
 	"pause": {"nom": "Salle de Pause", "prix": 1200.0},
 	"atm": {"nom": "Distributeur de billets", "prix": 1200.0},
 	"bar": {"nom": "Bar", "prix": 3000.0},
+	"wheel": {"nom": "Roue", "prix": 2500.0},
 }
 const RESELL := 0.5
 
@@ -37,6 +39,11 @@ func setup(game) -> void:
 	ghost_atm.offset = Vector2(-16, -37)
 	ghost_atm.visible = false
 	add_child(ghost_atm)
+	ghost_wheel = Sprite2D.new()
+	ghost_wheel.texture = UI.tex("wheel_stand")
+	ghost_wheel.centered = false
+	ghost_wheel.visible = false
+	add_child(ghost_wheel)
 	ghost_bar = Sprite2D.new()
 	ghost_bar.texture = UI.tex("bar")
 	ghost_bar.centered = false
@@ -87,10 +94,13 @@ func _cancel_carry() -> void:
 			g.put_atm(carried["from"], carried["ref"])
 		elif carried["kind"] == "bar":
 			g.put_bar(carried["from"])
+		elif carried["kind"] == "wheel":
+			g.put_wheel(carried["from"])
 		else:
 			g.put_pause(carried["from"])
 		carried = null
 	ghost_bar.visible = false
+	ghost_wheel.visible = false
 	ghost.visible = false
 	ghost_pause.visible = false
 	ghost_atm.visible = false
@@ -99,12 +109,13 @@ func _process(_d: float) -> void:
 	if not active:
 		return
 	queue_redraw()
-	var mp := get_viewport().get_mouse_position()
+	var mp: Vector2 = g.get_viewport().get_mouse_position()
 	if not _in_view(mp):
 		ghost.visible = false
 		ghost_pause.visible = false
 		ghost_atm.visible = false
 		ghost_bar.visible = false
+		ghost_wheel.visible = false
 		tile = Vector2i(-1, -1)
 		return
 	tile = g.tile_of(g.screen_to_world(mp))
@@ -117,6 +128,7 @@ func _process(_d: float) -> void:
 	ghost_pause.visible = kind == "pause"
 	ghost_atm.visible = kind == "atm"
 	ghost_bar.visible = kind == "bar"
+	ghost_wheel.visible = kind == "wheel"
 	if kind == "":
 		return
 	valid = can_place(kind, tile)
@@ -130,6 +142,9 @@ func _process(_d: float) -> void:
 	elif kind == "bar":
 		ghost_bar.position = Vector2(tile.x * 32, tile.y * 32)
 		ghost_bar.modulate = col
+	elif kind == "wheel":
+		ghost_wheel.position = Vector2(tile.x * 32, tile.y * 32)
+		ghost_wheel.modulate = col
 	else:
 		ghost_pause.position = Vector2(tile.x * 32, tile.y * 32)
 		ghost_pause.modulate = col
@@ -150,6 +165,8 @@ func cells_of(kind: String, t: Vector2i) -> Array:
 		return [t, t + Vector2i(1, 0), t + Vector2i(0, 1), t + Vector2i(1, 1)]
 	if kind == "bar":
 		return g.bar_cells(t)
+	if kind == "wheel":
+		return g.wheel_cells(t)
 	return [t]
 
 func can_place(kind: String, t: Vector2i) -> bool:
@@ -166,6 +183,15 @@ func can_place(kind: String, t: Vector2i) -> bool:
 			return false
 		if kind == "pause" and (g.machine_at(c) != null or g.atm_at(c) != null):
 			return false
+	if kind == "wheel":
+		var spots: Array = g.wheel_spots(t)
+		for c in extra + spots:
+			if g.pause_cells.has(c) or c == Vector2i(7, 10) or (c.x == 12 and c.y >= 4) or c.x > 13:
+				return false
+		for s in spots:
+			if s.y > 10 or (g.solid.has(s) and not own_cells.has(s)):
+				return false
+		return g.path_ok(extra, own_cells, spots)
 	if kind == "bar":
 		var seats: Array = g.bar_seat_tiles(t).slice(0, 4)
 		var post := Vector2i(t.x + 4, t.y)
@@ -191,7 +217,8 @@ func can_place(kind: String, t: Vector2i) -> bool:
 		return true
 	return g.path_ok(extra, own_cells)
 
-func _unhandled_input(e: InputEvent) -> void:
+# Appelé par Game._input : le Builder vit dans le SubViewport, qui ne reçoit pas les événements souris.
+func handle_input(e: InputEvent) -> void:
 	if not active:
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
@@ -202,13 +229,13 @@ func _unhandled_input(e: InputEvent) -> void:
 				item = ""
 			else:
 				toggle()
-			get_viewport().set_input_as_handled()
+			g.get_viewport().set_input_as_handled()
 		elif e.physical_keycode == KEY_R:
 			g.msg("Rotation : sans effet sur ces objets (utile pour les tables, M2).", UI.DIM)
 		return
 	if not (e is InputEventMouseButton and e.pressed):
 		return
-	var mp := get_viewport().get_mouse_position()
+	var mp: Vector2 = g.get_viewport().get_mouse_position()
 	if not _in_view(mp):
 		return
 	if e.button_index == MOUSE_BUTTON_RIGHT:
@@ -218,7 +245,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if e.button_index != MOUSE_BUTTON_LEFT:
 		return
-	get_viewport().set_input_as_handled()
+	g.get_viewport().set_input_as_handled()
 	_click()
 
 func _click() -> void:
@@ -241,7 +268,19 @@ func _place_new() -> void:
 		UI.sfx("error")
 		g.msg("Pas assez de trésorerie (%s)." % Data.money(price), UI.RED)
 		return
-	if item == "bar":
+	if item == "wheel":
+		if GameManager.tier < 1:
+			g.msg("La Roue se débloque au palier 1 (F4).", UI.DIM)
+			UI.sfx("error")
+			return
+		if not g.wheel.is_empty():
+			g.msg("Une seule Roue au Petit Club.", UI.DIM)
+			UI.sfx("error")
+			return
+		g.money -= price
+		g.put_wheel(tile)
+		g.msg("Roue installée (-%d €). Règle-la avant l'ouverture (bouton Roue)." % int(price), UI.GOLD_L)
+	elif item == "bar":
 		if GameManager.tier < 1:
 			g.msg("Le Bar se débloque au palier 1 (F4).", UI.DIM)
 			UI.sfx("error")
@@ -288,6 +327,11 @@ func _place_new() -> void:
 	set_tool("move")
 
 func _pick() -> void:
+	if not g.wheel.is_empty() and g.wheel_cells(g.wheel["tile"]).has(tile):
+		carried = {"kind": "wheel", "ref": null, "from": g.wheel["tile"]}
+		g.remove_wheel()
+		UI.sfx("click")
+		return
 	if not g.bar.is_empty() and g.bar_cells(g.bar["tile"]).has(tile):
 		carried = {"kind": "bar", "ref": null, "from": g.bar["tile"]}
 		g.remove_bar()
@@ -324,10 +368,13 @@ func _drop() -> void:
 		g.put_atm(tile, carried["ref"])
 	elif carried["kind"] == "bar":
 		g.put_bar(tile)
+	elif carried["kind"] == "wheel":
+		g.put_wheel(tile)
 	else:
 		g.put_pause(tile)
 	carried = null
 	ghost_bar.visible = false
+	ghost_wheel.visible = false
 	ghost_atm.visible = false
 	ghost.visible = false
 	ghost_pause.visible = false
@@ -335,6 +382,13 @@ func _drop() -> void:
 	g.msg("Déplacé (gratuit).", UI.DIM)
 
 func _sell_at() -> void:
+	if not g.wheel.is_empty() and g.wheel_cells(g.wheel["tile"]).has(tile):
+		var vw: float = ITEMS["wheel"]["prix"] * RESELL
+		g.money += vw
+		g.remove_wheel()
+		g.msg("Roue revendue : +%d € (50 %%)." % int(vw), UI.GOLD_L)
+		UI.sfx("coin")
+		return
 	if not g.bar.is_empty() and g.bar_cells(g.bar["tile"]).has(tile):
 		var vb: float = ITEMS["bar"]["prix"] * RESELL
 		g.money += vb

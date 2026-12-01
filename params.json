@@ -404,5 +404,50 @@
       14,
       2
     ]
+  },
+  "roue": {
+    "_note": "GDD v19 s4D : 2x2, 2 500 EUR, 12 segments, lots au cout reel, quotas, ticket indexe, 3 tours/jour, Indice de Generosite. HYPOTHESES : proba de visite, duree, electricite, affluence 1.3-1.6 interpolee.",
+    "prix": 2500,
+    "electricite_mois": 30,
+    "ticket": {
+      "defaut": 10,
+      "hotel_boutique": 25,
+      "mega": 50
+    },
+    "max_tours_jour": 3,
+    "duree_min": 4,
+    "proba_visite": {
+      "curieux": 0.45,
+      "habitue": 0.35,
+      "mauvais_perdant": 0.4
+    },
+    "lots": {
+      "perdu": 0,
+      "rejouer": 1,
+      "x2": 2,
+      "x5": 5,
+      "mega": 25,
+      "boisson": 20,
+      "nuit": 25,
+      "bon": 75
+    },
+    "lots_en_ticket": [
+      "perdu",
+      "rejouer",
+      "x2",
+      "x5",
+      "mega"
+    ],
+    "min_gagnants": 4,
+    "max_perdu": 6,
+    "max_mega": 1,
+    "seuil_arnaque": 0.75,
+    "seuil_generosite": 0.9,
+    "seuil_promo": 1.05,
+    "affluence": {
+      "generosite_min": 1.3,
+      "generosite_max": 1.6,
+      "promo": 2.0
+    }
   }
 }

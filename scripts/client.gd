@@ -1,5 +1,5 @@
 class_name Client extends Node2D
-enum S { ENTER, QUEUE, LOBBY, TO_MACHINE, PLAY, LEAVE, REFUSED, ATM, BAR }
+enum S { ENTER, QUEUE, LOBBY, TO_MACHINE, PLAY, LEAVE, REFUSED, ATM, BAR, WHEEL }
 var g
 var state := S.ENTER
 var profil := "curieux"
@@ -13,6 +13,9 @@ var fee_high := false
 var fee_free := false
 var ticket := false
 var soif := 0.0
+var wheel_spins := 0
+var wheel_refused := false
+var wheel_t := 0.0
 var drinks := 0
 var bar_seat := Vector2i(-1, -1)
 var bar_t := 0.0
@@ -189,6 +192,11 @@ func tick(dm: float) -> void:
 			if g.puddles.size() > 0:
 				bump(0.1 * g.puddles.size() * dm * k)
 			moving_step(dm)
+		S.WHEEL:
+			if moving_step(dm):
+				wheel_t += dm
+				if wheel_t >= float(Data.g("roue.duree_min")):
+					g.wheel_spin(self)
 		S.BAR:
 			if g.puddles.size() > 0:
 				bump(0.1 * g.puddles.size() * dm * k)
@@ -235,7 +243,7 @@ func _play(dm: float) -> void:
 		if not g.try_atm(self):
 			g.depart(self, "ruine")
 		return
-	if not turn_active and g.try_bar(self):
+	if not turn_active and (g.try_bar(self) or g.try_wheel(self)):
 		return
 	if not turn_active:
 		var mise0: float = maxf(mise_min, round(pct * mise_mult * budget / m["mise_pas"]) * m["mise_pas"])

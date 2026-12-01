@@ -18,6 +18,7 @@ var money_shown := 5000.0
 var modals: Modals
 var build_panel: Control
 var build_tip: Label
+var roue_btn: Button
 var build_btns: Dictionary = {}
 var month_l: Label
 var fonds_l: Label
@@ -166,7 +167,7 @@ func setup(game) -> void:
 	var bt := UI.label("CONSTRUIRE", 2, UI.GOLD)
 	bt.position = Vector2(760, 60)
 	build_panel.add_child(bt)
-	var entries := [["machine", "Machine Rouillée", "350 €"], ["pause", "Salle de Pause", "1 200 €"], ["atm", "Distributeur", "1 200 €"], ["bar", "Bar", "3 000 €"]]
+	var entries := [["machine", "Machine Rouillée", "350 €"], ["pause", "Salle de Pause", "1 200 €"], ["atm", "Distributeur", "1 200 €"], ["bar", "Bar", "3 000 €"], ["wheel", "Roue", "2 500 €"]]
 	var by := 92
 	for en in entries:
 		var b := UI.small_button("%s  %s" % [en[1], en[2]], "gold", Vector2(176, 28))
@@ -228,8 +229,7 @@ func setup(game) -> void:
 		tb.position = Vector2(tx, 501)
 		tb.pressed.connect(func(): tool_pressed(nm))
 		if nm == "Roue":
-			tb.disabled = true
-			tb.tooltip_text = "La roue de la fortune arrive avec le palier 2."
+			roue_btn = tb
 		add_child(tb)
 		tx += tl[2] + 4
 	open_btn = UI.small_button("OUVRIR LES PORTES", "gold", Vector2(184, 28))
@@ -409,7 +409,7 @@ func _hovered_client():
 	var best = null
 	var bd := 18.0
 	for c in g.clients:
-		if c.state != Client.S.PLAY and c.state != Client.S.TO_MACHINE and c.state != Client.S.QUEUE and c.state != Client.S.LOBBY and c.state != Client.S.BAR:
+		if c.state != Client.S.PLAY and c.state != Client.S.TO_MACHINE and c.state != Client.S.QUEUE and c.state != Client.S.LOBBY and c.state != Client.S.BAR and c.state != Client.S.WHEEL:
 			continue
 		var d: float = (c.position + Vector2(0, -14)).distance_to(w)
 		if d < bd:
@@ -462,6 +462,10 @@ func set_build_mode(on: bool) -> void:
 		var unlocked: bool = GameManager.tier >= 1
 		build_btns["atm"].disabled = not unlocked
 		build_btns["atm"].text = "Distributeur  1 200 €" if unlocked else "Distributeur (palier 1)"
+	if build_btns.has("wheel"):
+		var wu: bool = GameManager.tier >= 1
+		build_btns["wheel"].disabled = not wu
+		build_btns["wheel"].text = "Roue  2 500 €" if wu else "Roue (palier 1)"
 	if build_btns.has("bar"):
 		var bu: bool = GameManager.tier >= 1
 		build_btns["bar"].disabled = not bu
@@ -478,6 +482,7 @@ func tool_pressed(nm: String) -> void:
 		"Bâtir": g.builder.toggle()
 		"Journal": modals.open_log()
 		"Étapes": modals.open_roadmap()
+		"Roue": modals.open_wheel()
 
 # ------------------------------------------------------------------ mini-jeux
 func open_repair(m) -> void:

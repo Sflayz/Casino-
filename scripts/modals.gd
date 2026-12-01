@@ -263,6 +263,57 @@ func _staff_card(parent: Control, e: Dictionary, hire: bool, can_train: bool) ->
 			g.msg("%s part en formation : niveau %d demain, absent 1 jour." % [e["nom"], e["niveau"]], UI.GOLD_L)
 			_staff_build())
 
+# ------------------------------------------------------------------ roue (J6)
+func open_wheel() -> void:
+	if g.minigame_open:
+		return
+	kind = "wheel"
+	_wheel_build()
+
+func _wheel_build() -> void:
+	var body := _frame("Roue de la fortune", 640, 440)
+	if g.wheel.is_empty():
+		_note(body, "Aucune roue installée. Construis-la (Tab, palier 1, 2 500 €), puis règle ses 12 segments ici avant l'ouverture.", UI.CREAM)
+		return
+	var locked: bool = g.phase != "prep"
+	var cfg: Array = GameManager.roue_cfg
+	var rtp: float = GameManager.roue_rtp()
+	var err: String = GameManager.roue_error()
+	var qual := "Arnaque" if rtp < 0.75 else ("Standard / rentable" if rtp < 0.90 else ("Généreuse" if rtp <= 1.05 else "Méga promo"))
+	_kv(body, "Ticket", "%d € par tour (3 tours max par client et par jour)" % int(GameManager.roue_ticket()))
+	_kv(body, "Indice de Générosité", "%d %% : %s" % [int(round(rtp * 100.0)), qual], UI.RED if err != "" else UI.GREEN)
+	_kv(body, "Effet sur l'affluence", "x%.2f" % (GameManager.roue_aff() if err == "" else 1.0))
+	if err != "":
+		_note(body, err, UI.RED)
+	if locked:
+		_note(body, "Réglages figés pendant le service (ouverture jusqu'à la fermeture).", UI.DIM)
+	_sec(body, "LES 12 SEGMENTS (clic = lot suivant)")
+	var allowed: Array = ["perdu", "rejouer", "x2", "x5", "mega"]
+	if not g.bar.is_empty():
+		allowed.append("boisson")
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 6)
+	body.add_child(grid)
+	for i in 12:
+		var idx := i
+		var cur: String = cfg[i]
+		var kd := "red" if cur == "perdu" else "gold"
+		var b := UI.small_button("%d  %s" % [i + 1, GameManager.ROUE_NOMS[cur]], kd, Vector2(140, 26))
+		b.disabled = locked
+		b.pressed.connect(func():
+			var k: int = allowed.find(GameManager.roue_cfg[idx])
+			GameManager.roue_cfg[idx] = allowed[(k + 1) % allowed.size()]
+			UI.sfx("click")
+			_reopen_wheel())
+		grid.add_child(b)
+	_note(body, "Min 4 gagnants (hors Rejouer), max 6 Perdu, 1 Mega Jackpot (ticket 50 €). Boisson offerte : il faut un Bar. Nuit d'hôtel et Bon Boutique : bâtiments pas encore construits.", UI.DIM)
+	_kv(body, "Bilan du jour", "%d tours, encaissé %d €, lots payés %d €" % [int(g.st["roue_tours"]), int(g.st["roue_ca"]), int(g.st["roue_lots"])])
+
+func _reopen_wheel() -> void:
+	_wheel_build()
+
 # ------------------------------------------------------------------ feuille de route (paliers)
 func open_roadmap() -> void:
 	if g.minigame_open:

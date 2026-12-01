@@ -69,6 +69,8 @@ var builder: Builder
 var pause_room := {}
 var pause_cells: Array = []
 var bar := {}              # {"tile": Vector2i, "nodes": Array}
+var wheel := {}            # {"tile": Vector2i, "nodes": Array, "disc": Sprite2D}
+var wheel_occ = null
 var bar_occ := {}          # case de siège -> client
 var caisse_lock := 0
 var hint: Node2D
@@ -346,6 +348,102 @@ func atm_withdraw(a: Atm, c: Client) -> void:
 	_popup(a.position + Vector2(0, -50), "Ticket %d €" % int(amount - fee), UI.CYAN, 1)
 	if Data.rng.randf() < float(Data.g("atm.panne_par_retrait")) * GameManager.diff()["pannes"]:
 		a.break_down()
+
+# ------------------------------------------------------------------ roue (J6)
+func wheel_cells(t: Vector2i) -> Array:
+	return [t, t + Vector2i(1, 0), t + Vector2i(0, 1), t + Vector2i(1, 1)]
+
+func wheel_spots(t: Vector2i) -> Array:
+	return [Vector2i(t.x, t.y + 2), Vector2i(t.x + 1, t.y + 2)]
+
+func put_wheel(t: Vector2i) -> void:
+	var nodes: Array = []
+	var s := Sprite2D.new()
+	s.texture = UI.tex("wheel_stand")
+	s.centered = false
+	s.position = Vector2(t.x * 32, t.y * 32)
+	s.z_index = -9
+	world.add_child(s)
+	nodes.append(s)
+	var d := Sprite2D.new()
+	d.texture = UI.tex("wheel_disc")
+	d.position = Vector2(t.x * 32 + 32, t.y * 32 + 28)
+	d.z_index = -8
+	world.add_child(d)
+	nodes.append(d)
+	wheel = {"tile": t, "nodes": nodes, "disc": d}
+	for c in wheel_cells(t):
+		solid[c] = true
+	_rebuild_astar()
+
+func remove_wheel() -> void:
+	if wheel.is_empty():
+		return
+	for n in wheel["nodes"]:
+		n.queue_free()
+	for c in wheel_cells(wheel["tile"]):
+		solid.erase(c)
+	wheel = {}
+	wheel_occ = null
+	_rebuild_astar()
+
+func try_wheel(c: Client) -> bool:
+	if wheel.is_empty() or c.state != Client.S.PLAY or c.wheel_refused or phase != "play":
+		return false
+	if GameManager.roue_error() != "" or c.wheel_spins >= int(Data.g("roue.max_tours_jour")):
+		return false
+	var T := GameManager.roue_ticket()
+	if c.budget < T + 5.0:
+		return false
+	if wheel_occ != null and is_instance_valid(wheel_occ) and wheel_occ.state == Client.S.WHEEL:
+		return false
+	if Data.rng.randf() >= float(Data.g("roue.proba_visite").get(c.profil, 0.3)):
+		c.wheel_refused = true
+		return false
+	if c.machine != null:
+		if c.machine.occupant == c:
+			c.machine.occupant = null
+			if c.machine.state != "broken":
+				c.machine.set_state("idle")
+		c.machine = null
+	c.state = Client.S.WHEEL
+	c.turn_active = false
+	c.wheel_t = 0.0
+	wheel_occ = c
+	c.set_bubble(-1)
+	c.go_to(wheel_spots(wheel["tile"])[Data.rng.randi_range(0, 1)])
+	return true
+
+func wheel_spin(c: Client) -> void:
+	if not is_instance_valid(c) or wheel.is_empty():
+		return
+	var cfg: Array = GameManager.roue_cfg
+	var T := GameManager.roue_ticket()
+	var idx := Data.rng.randi_range(0, 11)
+	var lot: String = cfg[idx]
+	var cost: float = GameManager.roue_lot_eur(lot)
+	c.budget -= T
+	money += T - cost
+	if lot == "boisson":
+		c.soif = 0.0
+	else:
+		c.budget += cost if lot != "perdu" else 0.0
+	st["roue_tours"] += 1
+	st["roue_ca"] += T
+	st["roue_lots"] += cost
+	c.wheel_spins += 1
+	var disc: Sprite2D = wheel["disc"]
+	var tw := create_tween()
+	tw.tween_property(disc, "rotation", disc.rotation + TAU * 2.0 + float(idx) / 12.0 * TAU, 0.9).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	var win: bool = lot != "perdu"
+	c.frust = clampf(c.frust + (-5.0 if win else 2.0), 0.0, 100.0)
+	UI.sfx("coin" if win else "error", 1.0, -8.0, c.position)
+	_popup(c.position + Vector2(0, -34), "%s%s" % [GameManager.ROUE_NOMS[lot], "" if lot == "perdu" else "  +%d €" % int(cost)], UI.GOLD_L if win else UI.DIM, 1 if not win else 2)
+	c.state = Client.S.LOBBY
+	c.wait_start = t
+	wheel_occ = null
+	lobby.append(c)
+	_lobby_wander(c)
 
 # ------------------------------------------------------------------ bar (C11)
 func bar_cells(t: Vector2i) -> Array:
@@ -674,7 +772,8 @@ func _gen_arrivals() -> void:
 	var f_note: float = lerpf(amin, amax, clampf(PrestigeManager.rating() / 5.0, 0.0, 1.0))
 	var aff: float = Data.g("affluence.jours")[JOURS[day % 7]]
 	var f_ren: float = float(Data.g("renovation.affluence_x")) if GameManager.renovated else 1.0
-	var n := int(round(Data.rng.randf_range(lo, hi) * aff * f_note * f_ren))
+	var f_roue: float = GameManager.roue_aff() if (not wheel.is_empty() and GameManager.roue_error() == "") else 1.0
+	var n := int(round(Data.rng.randf_range(lo, hi) * aff * f_note * f_ren * f_roue))
 	var segs: Array = Data.g("affluence.courbe")
 	var weights: Array = []
 	var tot := 0.0
@@ -1222,7 +1321,7 @@ func _end_day() -> void:
 	var cf: Dictionary = Data.g("charges")
 	var couts: float = GameManager.diff()["couts"]
 	var loyer: float = cf["loyer_mois"] * couts
-	var elec: float = n * float(Data.g("machines.electricite_mois")) + atms.size() * float(Data.g("atm.electricite_mois")) + (float(Data.g("bar.electricite_mois")) if not bar.is_empty() else 0.0)
+	var elec: float = n * float(Data.g("machines.electricite_mois")) + atms.size() * float(Data.g("atm.electricite_mois")) + (float(Data.g("bar.electricite_mois")) if not bar.is_empty() else 0.0) + (float(Data.g("roue.electricite_mois")) if not wheel.is_empty() else 0.0)
 	var prov: float = (loyer + elec) / cf["jours_par_mois"]          # provision journalière (indicateur et simu)
 	var brut: float = st["mises"] - st["gains"] + st["atm_frais"]
 	var salaires: float = StaffManager.daily_salaries() * couts
@@ -1300,7 +1399,7 @@ func _settle_debt(base: float) -> void:
 	em.warned_deficit = false
 
 func casino_value() -> float:
-	return EconomyManager.valeur_casino(n_owned(), not pause_room.is_empty()) + atms.size() * float(Data.g("atm.prix")) + (float(Data.g("bar.prix")) if not bar.is_empty() else 0.0)
+	return EconomyManager.valeur_casino(n_owned(), not pause_room.is_empty()) + atms.size() * float(Data.g("atm.prix")) + (float(Data.g("bar.prix")) if not bar.is_empty() else 0.0) + (float(Data.g("roue.prix")) if not wheel.is_empty() else 0.0)
 
 func _check_gameover(base: float) -> void:
 	var em := EconomyManager
@@ -1472,6 +1571,8 @@ func screen_to_world(sp: Vector2) -> Vector2:
 func _input(e: InputEvent) -> void:
 	if auto or hud == null or minigame_open or hud.bilan_open:
 		return
+	if builder != null and builder.active:
+		builder.handle_input(e)
 	if e is InputEventMouseButton and e.pressed:
 		if e.button_index == MOUSE_BUTTON_WHEEL_UP:
 			set_zoom(2)

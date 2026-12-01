@@ -20,6 +20,12 @@ func _ready() -> void:
 	if "--test-event" in args:
 		_test_event()
 		return
+	if "--test-build" in args:
+		_test_build()
+		return
+	if "--test-wheel" in args:
+		_test_wheel()
+		return
 	if "--test-bar" in args:
 		_test_bar()
 		return
@@ -746,4 +752,91 @@ func _test_bar() -> void:
 	print("TEST bar revendu : cases libérées -> %s" % ("OK" if r5 else "ECHEC"))
 	ok = ok and r5
 	print("FIN TEST BAR : %s" % ("OK" if ok else "ECHEC"))
+	get_tree().quit()
+
+
+func _click_at(sp: Vector2) -> void:
+	get_viewport().warp_mouse(sp)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	print("   souris viewport=", get_viewport().get_mouse_position())
+	var d := InputEventMouseButton.new()
+	d.button_index = MOUSE_BUTTON_LEFT
+	d.pressed = true
+	d.position = sp
+	d.global_position = sp
+	get_viewport().push_input(d)
+	await get_tree().process_frame
+	var u := InputEventMouseButton.new()
+	u.button_index = MOUSE_BUTTON_LEFT
+	u.pressed = false
+	u.position = sp
+	u.global_position = sp
+	get_viewport().push_input(u)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+func _test_build() -> void:
+	GameManager.new_game("standard")
+	var g := Game.new()
+	add_child(g)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	g.builder.toggle()
+	for i in 6:
+		await get_tree().process_frame
+	var m = g.machines[0]
+	for mm in g.machines:
+		if mm.owned:
+			m = mm
+			break
+	var sp: Vector2 = g.world_to_screen(g.center_of(m.tile))
+	print("TEST build: machine tile ", m.tile, " ecran ", sp, " actif=", g.builder.active)
+	await _click_at(sp)
+	print("   dbg cam=", g.cam.get_screen_center_position(), " zoom=", g.cam.zoom, " w=", g.screen_to_world(get_viewport().get_mouse_position()), " in_view=", g.builder._in_view(get_viewport().get_mouse_position()))
+	print("TEST build: tile survol=", g.builder.tile, " porte=", g.builder.carried != null, " (attendu true)")
+	var ok1: bool = g.builder.carried != null
+	var dest := Vector2i(8, 6)
+	var sp2: Vector2 = g.world_to_screen(g.center_of(dest))
+	await _click_at(sp2)
+	var ok2: bool = g.builder.carried == null and g.machine_at(dest) != null
+	print("TEST build: depose en ", dest, " -> ", ok2)
+	g.builder.set_tool("place", "machine")
+	await _click_at(g.world_to_screen(g.center_of(Vector2i(10, 6))))
+	print("TEST build: achat machine -> ", g.machine_at(Vector2i(10, 6)) != null)
+	print("FIN TEST BUILD : ", "OK" if ok1 and ok2 else "ECHEC")
+	get_tree().quit()
+
+
+func _test_wheel() -> void:
+	var ok := true
+	GameManager.new_game("standard")
+	GameManager.tier = 1
+	var g := Game.new()
+	g.auto = true
+	g.speed = 0
+	add_child(g)
+	var r0: bool = GameManager.roue_error() == "" and absf(GameManager.roue_rtp() - 11.0 / 12.0) < 0.001
+	print("TEST roue défaut : indice %.1f %% -> %s" % [GameManager.roue_rtp() * 100.0, "OK" if r0 else "ECHEC"])
+	var bad: Array = ["perdu", "perdu", "perdu", "perdu", "perdu", "perdu", "perdu", "x2", "x2", "x2", "x2", "x2"]
+	var r1: bool = GameManager.roue_error(bad) != ""
+	var r2: bool = GameManager.roue_ticket(["mega", "x2", "x2", "x2", "x2", "perdu", "perdu", "perdu", "perdu", "perdu", "perdu", "rejouer"]) == 50.0
+	print("TEST quotas (7 perdu refusé) et ticket indexé 50 € -> %s" % ("OK" if r1 and r2 else "ECHEC"))
+	g.put_wheel(Vector2i(8, 4))
+	var c := Client.new()
+	g.ents.add_child(c)
+	c.setup(g, "habitue", 1.0, 300.0, 0.03)
+	c.position = Vector2(5 * 32 + 16, 7 * 32 + 16)
+	g.clients.append(c)
+	c.state = Client.S.WHEEL
+	var m0: float = g.money
+	var b0: float = c.budget
+	g.wheel_spin(c)
+	var r3: bool = c.wheel_spins == 1 and g.st["roue_tours"] == 1 and c.state == Client.S.LOBBY and absf((g.money - m0) + (c.budget - b0)) < 0.01
+	print("TEST tour de roue : argent conservé (casino + client = 0) -> %s" % ("OK" if r3 else "ECHEC"))
+	g.remove_wheel()
+	var r4: bool = not g.solid.has(Vector2i(8, 4))
+	print("TEST roue retirée -> %s" % ("OK" if r4 else "ECHEC"))
+	ok = r0 and r1 and r2 and r3 and r4
+	print("FIN TEST ROUE : %s" % ("OK" if ok else "ECHEC"))
 	get_tree().quit()

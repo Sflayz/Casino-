@@ -66,6 +66,8 @@ func save(slot: String, g, next_day := false) -> bool:
 		"staff": {"roster": StaffManager.roster, "next_id": StaffManager.next_id},
 		"machines": ms,
 		"pause_room": pr,
+		"roue": null if g.wheel.is_empty() else [g.wheel["tile"].x, g.wheel["tile"].y],
+		"roue_cfg": GameManager.roue_cfg,
 		"bar": null if g.bar.is_empty() else [g.bar["tile"].x, g.bar["tile"].y],
 		"atms": atl,
 		"atm_fee": GameManager.atm_fee,
@@ -148,6 +150,9 @@ func apply_world(g) -> void:
 		var at: Atm = g.put_atm(Vector2i(int(sa["tile"][0]), int(sa["tile"][1])))
 		if sa["broken"]:
 			at.set_state("broken")
+	GameManager.roue_cfg = d.get("roue_cfg", GameManager.roue_cfg)
+	if d.get("roue", null) != null:
+		g.put_wheel(Vector2i(int(d["roue"][0]), int(d["roue"][1])))
 	if d.get("bar", null) != null:
 		g.put_bar(Vector2i(int(d["bar"][0]), int(d["bar"][1])))
 	if d["pause_room"] != null:

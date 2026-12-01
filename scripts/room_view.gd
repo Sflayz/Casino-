@@ -2,6 +2,7 @@ class_name RoomView extends Node2D
 var carpet := {}
 var variant := {}
 var cols := 16
+var rows := 12
 
 func _ready() -> void:
 	var r := RandomNumberGenerator.new()
@@ -14,16 +15,16 @@ func _ready() -> void:
 			carpet[Vector2i(x, 4)] = true
 	for i in 5:
 		carpet[Vector2i(r.randi_range(2, 13), r.randi_range(5, 9))] = true
-	for y in 12:
+	for y in 18:
 		for x in 24:
 			variant[Vector2i(x, y)] = r.randi() % 2
 	z_index = -20
 
 func _draw() -> void:
-	for y in 12:
+	for y in rows:
 		for x in cols:
 			var p := Vector2(x * 32, y * 32)
-			var wall := y < 2 or y == 11 or x == 0 or x == cols - 1
+			var wall := y < 2 or y == rows - 1 or x == 0 or x == cols - 1
 			var tex: Texture2D
 			if wall:
 				tex = UI.tex("wall_a" if variant[Vector2i(x, y)] == 0 else "wall_b")
@@ -43,7 +44,7 @@ func _draw() -> void:
 				elif sl == 3:
 					mod = Color(0.45, 0.45, 0.55) if (x + y) % 2 == 0 else Color(1.4, 1.2, 0.7)
 			draw_texture(tex, p, mod)
-	draw_texture(UI.tex("door"), Vector2(7 * 32, 11 * 32))
+	draw_texture(UI.tex("door"), Vector2(Game.DOOR.x * 32, Game.DOOR.y * 32))
 	# ombres sous le mur du haut et aux angles
 	for i in 6:
 		draw_rect(Rect2(32, 64 + i * 2, (cols - 2) * 32, 2), Color(0, 0, 0, 0.28 - i * 0.045))

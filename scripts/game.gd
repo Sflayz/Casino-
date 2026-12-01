@@ -2,7 +2,7 @@ class_name Game extends Node2D
 signal back_to_menu
 const ROOM := Vector2(0, 44)
 const FIT := 1.125
-const DOOR := Vector2i(7, 11)
+static var DOOR := Vector2i(7, 11)
 const COUNTER := Vector2i(11, 9)
 const SLOTS := [3, 5, 7, 9, 11, 13]
 const QUEUE_SPOTS := [Vector2i(12, 8), Vector2i(12, 7), Vector2i(12, 6), Vector2i(12, 5), Vector2i(12, 4)]
@@ -70,7 +70,8 @@ var builder: Builder
 var pause_room := {}
 var pause_cells: Array = []
 var bar := {}              # {"tile": Vector2i, "nodes": Array}
-var cols := 16             # largeur de la salle en tuiles (16 → 24 avec l'Extension 1)
+var cols := 16
+var rows := 12             # largeur de la salle en tuiles (16 → 24 avec l'Extension 1)
 var room_view: RoomView
 var sign_board: Control
 var bins_extra: Array = []     # poubelles achetées : {"tile", "node"}
@@ -168,6 +169,8 @@ func reduction(mult: int) -> float:
 	return val
 
 func _build_world() -> void:
+	DOOR = Vector2i(7, 11)
+	rows = 12
 	var view := RoomView.new()
 	room_view = view
 	world.add_child(view)
@@ -725,7 +728,7 @@ func pause_spot() -> Vector2:
 # vrai si, avec ces cases en plus (extra) et sans celles-ci (removed), l'entrée atteint le comptoir, la file et toutes les machines
 func path_ok(extra: Array, removed: Array, targets_override: Array = []) -> bool:
 	var a := AStarGrid2D.new()
-	a.region = Rect2i(0, 0, 16, 12)
+	a.region = Rect2i(0, 0, cols, rows)
 	a.cell_size = Vector2(1, 1)
 	a.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
 	a.update()
@@ -734,7 +737,7 @@ func path_ok(extra: Array, removed: Array, targets_override: Array = []) -> bool
 			a.set_point_solid(c, true)
 	for c in extra:
 		a.set_point_solid(c, true)
-	var start := Vector2i(7, 10)
+	var start := entry_tile()
 	var targets := [Vector2i(12, 8), Vector2i(12, 10)]
 	for m in machines:
 		if m.owned and m.visible and not removed.has(m.tile) and not extra.has(m.tile) or (m.owned and m.visible and false):
@@ -753,12 +756,18 @@ func path_ok(extra: Array, removed: Array, targets_override: Array = []) -> bool
 
 func _rebuild_astar() -> void:
 	astar = AStarGrid2D.new()
-	astar.region = Rect2i(0, 0, cols, 12)
+	astar.region = Rect2i(0, 0, cols, rows)
 	astar.cell_size = Vector2(1, 1)
 	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
 	astar.update()
 	for c in solid.keys():
 		astar.set_point_solid(c, true)
+
+func entry_tile() -> Vector2i:
+	return DOOR + Vector2i(0, -1)
+
+func fit() -> float:
+	return FIT if rows <= 12 else 0.75
 
 func tile_of(p: Vector2) -> Vector2i:
 	return Vector2i(int(floor(p.x / 32.0)), int(floor(p.y / 32.0)))
@@ -767,7 +776,7 @@ func center_of(c: Vector2i) -> Vector2:
 	return Vector2(c.x * 32 + 16, c.y * 32 + 16)
 
 func find_path(a: Vector2i, b: Vector2i) -> Array:
-	a = Vector2i(clampi(a.x, 0, 15), clampi(a.y, 0, 11))
+	a = Vector2i(clampi(a.x, 0, cols - 1), clampi(a.y, 0, rows - 1))
 	if astar.is_point_solid(a):
 		astar.set_point_solid(a, false)
 		var p: Array = astar.get_id_path(a, b)
@@ -785,7 +794,7 @@ func _to_px(ids: Array) -> Array:
 
 func player_blocked(p: Vector2) -> bool:
 	var c := tile_of(p)
-	return solid.has(c) or c == DOOR or c.x < 1 or c.x > 14 or c.y < 2 or c.y > 10
+	return solid.has(c) or c == DOOR or c.x < 1 or c.x > cols - 2 or c.y < 2 or c.y > rows - 2
 
 func can_move() -> bool:
 	return phase != "faillite" and not (builder != null and builder.active) and not minigame_open and not (hud != null and hud.bilan_open)
@@ -943,7 +952,7 @@ func _process(delta: float) -> void:
 		hint.visible = ht != null
 		if ht != null:
 			hint.position = ht
-	cam.position = player.position if cam.zoom.x > FIT + 0.01 else Vector2(cols * 16, 192)
+	cam.position = player.position if cam.zoom.x > fit() + 0.01 else Vector2(cols * 16, rows * 16)
 	if shake > 0.0:
 		shake = maxf(0.0, shake - delta * 14.0)
 		cam.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
@@ -1043,7 +1052,7 @@ func _spawn_client() -> void:
 		st["perdus_trop_cher"] += 1
 		c.state = Client.S.REFUSED
 		c.hold_t = 2.5
-		c.go_to(Vector2i(7, 10))
+		c.go_to(entry_tile())
 		c.set_bubble(5)
 		c.raison_sad = true
 		return
@@ -1359,7 +1368,50 @@ func expand_room(quiet := false) -> void:
 		UI.sfx("buy")
 
 func rent_mult() -> float:
-	return 1.0 + float(Data.g("extension1.loyer_plus")) / float(Data.g("charges.loyer_mois")) if GameManager.extension >= 1 else 1.0
+	var plus := 0.0
+	if GameManager.extension >= 1:
+		plus += float(Data.g("extension1.loyer_plus"))
+	if GameManager.extension >= 2:
+		plus += float(Data.g("extension2.loyer_plus"))
+	return 1.0 + plus / float(Data.g("charges.loyer_mois"))
+
+# Extension 2 : la salle passe de 24×12 à 24×18. Le mur du bas disparaît, la porte descend en (7, 17).
+func expand_room2(quiet := false) -> void:
+	if rows >= 18:
+		return
+	var ex: Dictionary = Data.g("extension2")
+	for x in range(1, cols - 1):
+		solid.erase(Vector2i(x, 11))
+	rows = int(ex["rows"])
+	for y in range(12, rows):
+		for x in cols:
+			if y == rows - 1 or x == 0 or x == cols - 1:
+				solid[Vector2i(x, y)] = true
+	DOOR = Vector2i(7, rows - 1)
+	solid.erase(DOOR)
+	door_light.position = Vector2(DOOR.x * 32 - 16, DOOR.y * 32 - 48)
+	room_view.rows = rows
+	room_view.queue_redraw()
+	var base := machines.size()
+	for i in (ex["slots_supplementaires"] as Array).size():
+		var sl: Array = ex["slots_supplementaires"][i]
+		var m := Machine.new()
+		ents.add_child(m)
+		m.setup(self, base + i, Vector2i(int(sl[0]), int(sl[1])), false)
+		machines.append(m)
+	var lamp := PointLight2D.new()
+	lamp.texture = UI.tex("light")
+	lamp.color = Color("ffcf80")
+	lamp.energy = 0.5
+	lamp.texture_scale = 2.4
+	lamp.position = Vector2(12 * 32, 14 * 32)
+	world.add_child(lamp)
+	set_zoom(fit())
+	_rebuild_astar()
+	GameManager.extension = 2
+	if not quiet:
+		msg("Extension 2 terminée : la salle fait maintenant 24×18 tuiles (6 emplacements de machines en plus).", UI.GOLD_L)
+		UI.sfx("buy")
 
 # Entretien préventif : l'effet du technicien s'estompe avec le temps.
 func _care_tick(dm: float) -> void:
@@ -1594,7 +1646,7 @@ func _end_day() -> void:
 	var cf: Dictionary = Data.g("charges")
 	var couts: float = GameManager.diff()["couts"]
 	var loyer: float = cf["loyer_mois"] * couts * rent_mult()
-	var elec: float = n * float(Data.g("machines.electricite_mois")) + atms.size() * float(Data.g("atm.electricite_mois")) + (float(Data.g("bar.electricite_mois")) if not bar.is_empty() else 0.0) + (float(Data.g("roue.electricite_mois")) if not wheel.is_empty() else 0.0) + (float(Data.g("blackjack.electricite_mois")) if not table.is_empty() else 0.0) + (float(Data.g("extension1.electricite_mois")) if GameManager.extension >= 1 else 0.0)
+	var elec: float = n * float(Data.g("machines.electricite_mois")) + atms.size() * float(Data.g("atm.electricite_mois")) + (float(Data.g("bar.electricite_mois")) if not bar.is_empty() else 0.0) + (float(Data.g("roue.electricite_mois")) if not wheel.is_empty() else 0.0) + (float(Data.g("blackjack.electricite_mois")) if not table.is_empty() else 0.0) + (float(Data.g("extension1.electricite_mois")) if GameManager.extension >= 1 else 0.0) + (float(Data.g("extension2.electricite_mois")) if GameManager.extension >= 2 else 0.0)
 	var prov: float = (loyer + elec) / cf["jours_par_mois"]          # provision journalière (indicateur et simu)
 	var brut: float = st["mises"] - st["gains"] + st["atm_frais"]
 	var salaires: float = StaffManager.daily_salaries() * couts
@@ -1672,7 +1724,7 @@ func _settle_debt(base: float) -> void:
 	em.warned_deficit = false
 
 func casino_value() -> float:
-	return EconomyManager.valeur_casino(n_owned(), not pause_room.is_empty()) + atms.size() * float(Data.g("atm.prix")) + (float(Data.g("bar.prix")) if not bar.is_empty() else 0.0) + (float(Data.g("roue.prix")) if not wheel.is_empty() else 0.0) + (float(Data.g("blackjack.prix")) if not table.is_empty() else 0.0) + (float(Data.g("extension1.prix")) if GameManager.extension >= 1 else 0.0) + (revet_total()) + bins_extra.reduce(func(a, b): return a + deco_price(b["kind"]), 0.0)
+	return EconomyManager.valeur_casino(n_owned(), not pause_room.is_empty()) + atms.size() * float(Data.g("atm.prix")) + (float(Data.g("bar.prix")) if not bar.is_empty() else 0.0) + (float(Data.g("roue.prix")) if not wheel.is_empty() else 0.0) + (float(Data.g("blackjack.prix")) if not table.is_empty() else 0.0) + (float(Data.g("extension1.prix")) if GameManager.extension >= 1 else 0.0) + (float(Data.g("extension2.prix")) if GameManager.extension >= 2 else 0.0) + (revet_total()) + bins_extra.reduce(func(a, b): return a + deco_price(b["kind"]), 0.0)
 
 func _check_gameover(base: float) -> void:
 	var em := EconomyManager
@@ -1824,16 +1876,16 @@ func _build_viewport() -> void:
 	cam.position_smoothing_enabled = false
 	world.add_child(cam)
 	cam.make_current()
-	set_zoom(FIT)
+	set_zoom(fit())
 
 # FIT : la salle entière centrée (limites levées) ; 2 : suit le joueur, limites de la salle.
 func set_zoom(z: float) -> void:
 	cam.zoom = Vector2(z, z)
-	var far: int = 10000 if z <= FIT + 0.01 else 0
+	var far: int = 10000 if z <= fit() + 0.01 else 0
 	cam.limit_left = -far
 	cam.limit_top = -far
 	cam.limit_right = cols * 32 + far
-	cam.limit_bottom = 384 + far
+	cam.limit_bottom = rows * 32 + far
 
 func world_to_screen(p: Vector2) -> Vector2:
 	return (p - cam.get_screen_center_position()) * cam.zoom.x + VIEW / 2.0 + ROOM
@@ -1850,4 +1902,4 @@ func _input(e: InputEvent) -> void:
 		if e.button_index == MOUSE_BUTTON_WHEEL_UP:
 			set_zoom(2)
 		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			set_zoom(FIT)
+			set_zoom(fit())

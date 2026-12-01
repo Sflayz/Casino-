@@ -187,7 +187,7 @@ func _process(_d: float) -> void:
 		ghost_pause.modulate = col
 
 func _draw() -> void:
-	for y in range(2, 11):
+	for y in range(2, g.rows - 1):
 		for x in range(1, g.cols - 1):
 			draw_rect(Rect2(x * 32, y * 32, 32, 32), Color(1, 1, 1, 0.16), false, 1.0)
 	if tile.x >= 0:
@@ -214,7 +214,7 @@ func can_place(kind: String, t: Vector2i) -> bool:
 		own_cells = cells_of(carried["kind"], carried["from"])
 	var extra := cells_of(kind, t)
 	for c in extra:
-		if c.x < 1 or c.x > g.cols - 2 or c.y < 2 or c.y > 10:
+		if c.x < 1 or c.x > g.cols - 2 or c.y < 2 or c.y > g.rows - 2:
 			return false
 		if g.solid.has(c) and not own_cells.has(c):
 			return false
@@ -224,7 +224,7 @@ func can_place(kind: String, t: Vector2i) -> bool:
 			return false
 	if DECO.has(kind):
 		for c in extra:
-			if c.y < 3 or g.pause_cells.has(c) or c == Vector2i(7, 10) or (c.x == 12 and c.y >= 4) or g.machine_at(c) != null:
+			if c.y < 3 or g.pause_cells.has(c) or c == g.entry_tile() or (c.x == 12 and c.y >= 4) or g.machine_at(c) != null:
 				return false
 		return g.path_ok(extra, own_cells)
 	if kind == "table":
@@ -233,19 +233,19 @@ func can_place(kind: String, t: Vector2i) -> bool:
 		if post.y < 3 or g.solid.has(post):
 			return false
 		for c in extra + seats:
-			if g.pause_cells.has(c) or c == Vector2i(7, 10) or (c.x == 12 and c.y >= 4) or c.x > 13 or c.x < 1:
+			if g.pause_cells.has(c) or c == g.entry_tile() or (c.x == 12 and c.y >= 4) or c.x > 13 or c.x < 1:
 				return false
 		for s in seats:
-			if s.y > 10 or (g.solid.has(s) and not own_cells.has(s)):
+			if s.y > g.rows - 2 or (g.solid.has(s) and not own_cells.has(s)):
 				return false
 		return g.path_ok(extra, own_cells, seats)
 	if kind == "wheel":
 		var spots: Array = g.wheel_spots(t)
 		for c in extra + spots:
-			if g.pause_cells.has(c) or c == Vector2i(7, 10) or (c.x == 12 and c.y >= 4) or c.x > g.cols - 3:
+			if g.pause_cells.has(c) or c == g.entry_tile() or (c.x == 12 and c.y >= 4) or c.x > g.cols - 3:
 				return false
 		for s in spots:
-			if s.y > 10 or (g.solid.has(s) and not own_cells.has(s)):
+			if s.y > g.rows - 2 or (g.solid.has(s) and not own_cells.has(s)):
 				return false
 		return g.path_ok(extra, own_cells, spots)
 	if kind == "bar":
@@ -254,21 +254,21 @@ func can_place(kind: String, t: Vector2i) -> bool:
 		if post.x > g.cols - 2 or g.solid.has(post):
 			return false
 		for c in extra + seats:
-			if g.pause_cells.has(c) or c == Vector2i(7, 10) or (c.x == 12 and c.y >= 4):
+			if g.pause_cells.has(c) or c == g.entry_tile() or (c.x == 12 and c.y >= 4):
 				return false
 		for s in seats:
-			if s.y > 10 or (g.solid.has(s) and not own_cells.has(s)):
+			if s.y > g.rows - 2 or (g.solid.has(s) and not own_cells.has(s)):
 				return false
 		return g.path_ok(extra, own_cells, seats)
 	if kind == "machine" or kind == "atm":
 		var f := Vector2i(t.x, t.y + 1)
-		if f.y > 10 or (g.solid.has(f) and not own_cells.has(f)) or g.pause_cells.has(f):
+		if f.y > g.rows - 2 or (g.solid.has(f) and not own_cells.has(f)) or g.pause_cells.has(f):
 			return false
 		extra = [t]
 	else:
 		# la salle de pause n'est pas solide mais ne doit pas couvrir l'entrée ni la file
 		for c in extra:
-			if c == Vector2i(7, 10) or c.x == 12 and c.y >= 4:
+			if c == g.entry_tile() or c.x == 12 and c.y >= 4:
 				return false
 		return true
 	return g.path_ok(extra, own_cells)

@@ -146,6 +146,8 @@ func apply_world(g) -> void:
 	pending = {}
 	if int(d.get("extension", 0)) >= 1:
 		g.expand_room(true)
+	if int(d.get("extension", 0)) >= 2:
+		g.expand_room2(true)
 	GameManager.sol = int(d.get("sol", 0))
 	GameManager.mur = int(d.get("mur", 0))
 	g.room_view.queue_redraw()

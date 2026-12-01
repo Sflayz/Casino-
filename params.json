@@ -697,5 +697,39 @@
   "vigile": {
     "_note": "HYPOTHESE : salaire 95 EUR/j ; un vigile en poste maitrise l'incident (machine non cassee, voisins non perturbes, pas de tremblement).",
     "sal": 95
+  },
+  "extension2": {
+    "_note": "GDD v19 s6 : 12 000 EUR, salle 24x18 (palier 2), loyer +900 EUR/mois. HYPOTHESES : 6 emplacements de machines (rangee y=13), electricite +60 EUR/mois.",
+    "prix": 12000,
+    "cols": 24,
+    "rows": 18,
+    "loyer_plus": 900,
+    "electricite_mois": 60,
+    "slots_supplementaires": [
+      [
+        3,
+        13
+      ],
+      [
+        6,
+        13
+      ],
+      [
+        9,
+        13
+      ],
+      [
+        12,
+        13
+      ],
+      [
+        15,
+        13
+      ],
+      [
+        18,
+        13
+      ]
+    ]
   }
 }

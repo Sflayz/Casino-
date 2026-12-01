@@ -351,6 +351,19 @@ func _roadmap_build() -> void:
 			g.expand_room()
 			_roadmap_build())
 		xb.disabled = g.money < xp or g.phase != "prep"
+	_sec(body, "EXTENSION 2 : SALLE 24×18")
+	if GameManager.extension >= 2:
+		_note(body, "Faite : la salle fait 24×18 tuiles, 6 emplacements de machines en plus. Loyer +%d €/mois, électricité +%d €/mois." % [int(Data.g("extension2.loyer_plus")), int(Data.g("extension2.electricite_mois"))], UI.GREEN)
+	elif t < 2 or GameManager.extension < 1:
+		_note(body, "Se débloque au palier 2 (Établissement) après l'Extension 1 : 12 000 €.", UI.DIM)
+	else:
+		var x2: int = int(Data.g("extension2.prix"))
+		_note(body, "La salle passe à 24×18 tuiles, la porte descend. Loyer +%d €/mois et électricité +%d €/mois." % [int(Data.g("extension2.loyer_plus")), int(Data.g("extension2.electricite_mois"))], UI.CREAM)
+		var x2b := _btn(body, "Agrandir la salle : %d €" % x2, "gold", 260, func():
+			g.money -= x2
+			g.expand_room2()
+			_roadmap_build())
+		x2b.disabled = g.money < x2 or g.phase != "prep"
 	_sec(body, "DÉCORATION : SOLS ET MURS")
 	if t < 1:
 		_note(body, "Se débloque au palier 1 (Petit Club). Chaque niveau relève le Prestige.", UI.DIM)

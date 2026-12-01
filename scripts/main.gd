@@ -35,6 +35,9 @@ func _ready() -> void:
 	if "--test-ext" in args:
 		_test_ext()
 		return
+	if "--test-ext2" in args:
+		_test_ext2()
+		return
 	if "--test-vigile" in args:
 		_test_vigile()
 		return
@@ -110,6 +113,16 @@ func _auto(args: PackedStringArray) -> void:
 	if "--atm" in args:
 		g.put_atm(Vector2i(3, 5))
 		print("ATM posé, frais %d %%, plafond %d €" % [int(GameManager.atm_fee * 100), int(g.atm_plafond())])
+	if "--ext2" in args:
+		GameManager.tier = 2
+		g.expand_room(true)
+		g.expand_room2(true)
+		for i in 6:
+			var mm = g.free_machine()
+			g.put_machine(mm, Vector2i(3 + 2 * i, 4 + (i % 2) * 6))
+			mm.owned = true
+			mm.refresh()
+		print("Extension 2 : %d machines" % g.n_owned())
 	if "--bar" in args:
 		g.put_bar(Vector2i(3, 6))
 		StaffManager.roster.append({"id": 77, "nom": "Barman", "role": "barman", "niveau": 1, "trait": "rapide", "shift": "jour", "energie": 100.0, "absent": 0})
@@ -221,6 +234,10 @@ func _shot(args: PackedStringArray) -> void:
 			g.put_table(Vector2i(4, 4))
 		if args.has("--wheel"):
 			g.put_wheel(Vector2i(10, 5))
+		if args.has("--ext2"):
+			GameManager.tier = 2
+			g.expand_room(true)
+			g.expand_room2(true)
 		if args.has("--bar"):
 			g.put_bar(Vector2i(3, 6))
 		if args.has("--atm"):
@@ -1100,4 +1117,47 @@ func _test_vigile() -> void:
 	var r3: bool = Roadmap.reqs(g).size() == 7 and not Roadmap.can_advance(g)
 	print("TEST vigile : absent=%s présent=%s machine non cassée=%s palier 2 conditions=%s" % [r0, r1, r2, r3])
 	print("FIN TEST VIGILE : %s" % ("OK" if r0 and r1 and r2 and r3 else "ECHEC"))
+	get_tree().quit()
+
+
+func _test_ext2() -> void:
+	GameManager.new_game("standard")
+	GameManager.tier = 2
+	var g := Game.new()
+	g.speed = 0
+	add_child(g)
+	g.expand_room(true)
+	g.expand_room2(true)
+	var r0: bool = g.rows == 18 and g.cols == 24 and Game.DOOR == Vector2i(7, 17) and not g.solid.has(Vector2i(7, 17)) and g.solid.has(Vector2i(8, 17)) and not g.solid.has(Vector2i(7, 11)) and g.solid.has(Vector2i(0, 11))
+	var path: Array = g.find_path(Game.DOOR, Vector2i(12, 8))
+	var path2: Array = g.find_path(Game.DOOR, Vector2i(18, 14))
+	var r1: bool = path.size() > 5 and path2.size() > 5 and g.machines.size() == 16
+	var r2: bool = g.path_ok([], [], [Vector2i(18, 14)])
+	var rm: float = g.rent_mult()
+	var r3: bool = absf(rm - (450.0 + 600.0 + 900.0) / 450.0) < 0.001
+	var r4: bool = absf(g.cam.zoom.x - 0.75) < 0.01
+	print("TEST ext2 : taille=%s chemins=%s path_ok=%s loyer x%.2f zoom=%s" % [r0, r1, r2, rm, r4])
+	# partie complète dans la grande salle
+	var m: Machine = g.machines[10]
+	g.put_machine(m, Vector2i(9, 13))
+	m.owned = true
+	m.refresh()
+	g.open_doors()
+	for k in 400:
+		await get_tree().process_frame
+	var served: int = g.st["servis"]
+	g.speed = 4
+	m.set_model("ocean")
+	GameManager.sol = 2
+	SaveManager.save("3", g)
+	g.queue_free()
+	GameManager.new_game("standard")
+	var loaded := SaveManager.load_slot("3")
+	var g2 := Game.new()
+	g2.speed = 0
+	add_child(g2)
+	var r5: bool = loaded and g2.rows == 18 and g2.cols == 24 and Game.DOOR == Vector2i(7, 17) and g2.machines.size() == 16 and g2.machines[10].owned and g2.machines[10].model == "ocean" and GameManager.sol == 2 and GameManager.extension == 2
+	print("TEST ext2 sauvegarde/chargement : %s" % r5)
+	DirAccess.remove_absolute(SaveManager.path("3"))
+	print("FIN TEST EXT2 : %s" % ("OK" if r0 and r1 and r2 and r3 and r4 and r5 else "ECHEC"))
 	get_tree().quit()

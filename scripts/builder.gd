@@ -13,6 +13,7 @@ var ghost_atm: Sprite2D
 var ghost_bar: Sprite2D
 var ghost_wheel: Sprite2D
 var ghost_table: Sprite2D
+var ghost_roul: Sprite2D
 var ghost_bin: Sprite2D
 var model_sel := "rouillee"
 const DECO := ["bin", "plante", "statue"]
@@ -23,6 +24,7 @@ const ITEMS := {
 	"bar": {"nom": "Bar", "prix": 3000.0},
 	"wheel": {"nom": "Roue", "prix": 2500.0},
 	"table": {"nom": "Blackjack", "prix": 3500.0},
+	"roul": {"nom": "Roulette", "prix": 7500.0},
 	"bin": {"nom": "Poubelle", "prix": 120.0},
 	"plante": {"nom": "Plante", "prix": 150.0},
 	"statue": {"nom": "Statue", "prix": 600.0},
@@ -52,6 +54,11 @@ func setup(game) -> void:
 	ghost_bin.centered = false
 	ghost_bin.visible = false
 	add_child(ghost_bin)
+	ghost_roul = Sprite2D.new()
+	ghost_roul.texture = UI.tex("table_roul")
+	ghost_roul.centered = false
+	ghost_roul.visible = false
+	add_child(ghost_roul)
 	ghost_table = Sprite2D.new()
 	ghost_table.texture = UI.tex("table_bj")
 	ghost_table.centered = false
@@ -116,6 +123,8 @@ func _cancel_carry() -> void:
 			g.put_wheel(carried["from"])
 		elif carried["kind"] == "table":
 			g.put_table(carried["from"])
+		elif carried["kind"] == "roul":
+			g.put_roul(carried["from"])
 		elif DECO.has(carried["kind"]):
 			g.put_bin(carried["from"], carried["kind"])
 		else:
@@ -141,6 +150,7 @@ func _process(_d: float) -> void:
 		ghost_bar.visible = false
 		ghost_wheel.visible = false
 		ghost_table.visible = false
+		ghost_roul.visible = false
 		ghost_bin.visible = false
 		tile = Vector2i(-1, -1)
 		return
@@ -156,6 +166,7 @@ func _process(_d: float) -> void:
 	ghost_bar.visible = kind == "bar"
 	ghost_wheel.visible = kind == "wheel"
 	ghost_table.visible = kind == "table"
+	ghost_roul.visible = kind == "roul"
 	ghost_bin.visible = DECO.has(kind)
 	if DECO.has(kind):
 		ghost_bin.texture = UI.tex(kind)
@@ -176,6 +187,9 @@ func _process(_d: float) -> void:
 	elif kind == "wheel":
 		ghost_wheel.position = Vector2(tile.x * 32, tile.y * 32)
 		ghost_wheel.modulate = col
+	elif kind == "roul":
+		ghost_roul.position = Vector2(tile.x * 32, tile.y * 32)
+		ghost_roul.modulate = col
 	elif kind == "table":
 		ghost_table.position = Vector2(tile.x * 32, tile.y * 32)
 		ghost_table.modulate = col
@@ -206,6 +220,8 @@ func cells_of(kind: String, t: Vector2i) -> Array:
 		return g.wheel_cells(t)
 	if kind == "table":
 		return g.table_cells(t)
+	if kind == "roul":
+		return g.roul_cells(t)
 	return [t]
 
 func can_place(kind: String, t: Vector2i) -> bool:
@@ -227,13 +243,25 @@ func can_place(kind: String, t: Vector2i) -> bool:
 			if c.y < 3 or g.pause_cells.has(c) or c == g.entry_tile() or (c.x == 12 and c.y >= 4) or g.machine_at(c) != null:
 				return false
 		return g.path_ok(extra, own_cells)
+	if kind == "roul":
+		var rseats: Array = g.roul_seat_tiles(t)
+		var rpost := Vector2i(t.x + 1, t.y - 1)
+		if rpost.y < 3 or g.solid.has(rpost):
+			return false
+		for c in extra + rseats:
+			if g.pause_cells.has(c) or c == g.entry_tile() or (c.x == 12 and c.y >= 4) or c.x > g.cols - 3 or c.x < 1:
+				return false
+		for s in rseats:
+			if s.y > g.rows - 2 or (g.solid.has(s) and not own_cells.has(s)):
+				return false
+		return g.path_ok(extra, own_cells, rseats)
 	if kind == "table":
 		var seats: Array = g.table_seat_tiles(t)
 		var post := Vector2i(t.x + 1, t.y - 1)
 		if post.y < 3 or g.solid.has(post):
 			return false
 		for c in extra + seats:
-			if g.pause_cells.has(c) or c == g.entry_tile() or (c.x == 12 and c.y >= 4) or c.x > 13 or c.x < 1:
+			if g.pause_cells.has(c) or c == g.entry_tile() or (c.x == 12 and c.y >= 4) or c.x > g.cols - 3 or c.x < 1:
 				return false
 		for s in seats:
 			if s.y > g.rows - 2 or (g.solid.has(s) and not own_cells.has(s)):
@@ -331,6 +359,18 @@ func _place_new() -> void:
 			g.msg("Poubelle posée (-%d €) : -40 %% de salissure dans 4 tuiles." % int(price), UI.GOLD_L)
 		else:
 			g.msg("%s posée (-%d €) : Prestige %d pts." % [ITEMS[item]["nom"], int(price), int(PrestigeManager.points)], UI.GOLD_L)
+	elif item == "roul":
+		if GameManager.tier < 2:
+			g.msg("La Roulette se débloque au palier 2 (F4).", UI.DIM)
+			UI.sfx("error")
+			return
+		if not g.roul.is_empty():
+			g.msg("Une seule Roulette pour l'instant.", UI.DIM)
+			UI.sfx("error")
+			return
+		g.money -= price
+		g.put_roul(tile)
+		g.msg("Roulette installée (-%d €). Embauche un 2e croupier (F2) pour l'ouvrir." % int(price), UI.GOLD_L)
 	elif item == "table":
 		if GameManager.tier < 1:
 			g.msg("La table de Blackjack se débloque au palier 1 (F4).", UI.DIM)
@@ -408,6 +448,11 @@ func _pick() -> void:
 		g.remove_bin(tile)
 		UI.sfx("click")
 		return
+	if not g.roul.is_empty() and g.roul_cells(g.roul["tile"]).has(tile):
+		carried = {"kind": "roul", "ref": null, "from": g.roul["tile"]}
+		g.remove_roul()
+		UI.sfx("click")
+		return
 	if not g.table.is_empty() and g.table_cells(g.table["tile"]).has(tile):
 		carried = {"kind": "table", "ref": null, "from": g.table["tile"]}
 		g.remove_table()
@@ -456,6 +501,8 @@ func _drop() -> void:
 		g.put_bar(tile)
 	elif carried["kind"] == "wheel":
 		g.put_wheel(tile)
+	elif carried["kind"] == "roul":
+		g.put_roul(tile)
 	elif carried["kind"] == "table":
 		g.put_table(tile)
 	elif DECO.has(carried["kind"]):
@@ -466,6 +513,7 @@ func _drop() -> void:
 	ghost_bar.visible = false
 	ghost_wheel.visible = false
 	ghost_table.visible = false
+	ghost_roul.visible = false
 	ghost_bin.visible = false
 	ghost_atm.visible = false
 	ghost.visible = false
@@ -480,6 +528,13 @@ func _sell_at() -> void:
 		g.money += vn
 		g.remove_bin(tile)
 		g.msg("Décor revendu : +%d €." % int(vn), UI.GOLD_L)
+		UI.sfx("coin")
+		return
+	if not g.roul.is_empty() and g.roul_cells(g.roul["tile"]).has(tile):
+		var vr: float = ITEMS["roul"]["prix"] * RESELL
+		g.money += vr
+		g.remove_roul()
+		g.msg("Roulette revendue : +%d € (50 %%)." % int(vr), UI.GOLD_L)
 		UI.sfx("coin")
 		return
 	if not g.table.is_empty() and g.table_cells(g.table["tile"]).has(tile):

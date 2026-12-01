@@ -659,6 +659,11 @@ func _fin_build() -> void:
 		var lv: int = g.croupier_level()
 		_kv(body, "État", "Croupier niveau %d en poste (avantage %d %%)" % [lv, int(round(float(Data.g("blackjack.edge")[lv - 1]) * 100.0))] if lv > 0 else "FERMÉE : embauche un croupier (F2)", UI.GREEN if lv > 0 else UI.RED)
 		_kv(body, "Mains jouées", "%d   gain net du casino : %d €" % [int(g.st["bj_mains"]), int(g.st["bj_net"])])
+	if not g.roul.is_empty():
+		_sec(body, "ROULETTE EUROPÉENNE")
+		var rlv: int = g.croupier_level("roul")
+		_kv(body, "État", "Croupier niveau %d en poste (avantage 2,7 %%)" % rlv if rlv > 0 else "FERMÉE : embauche un 2e croupier (F2)", UI.GREEN if rlv > 0 else UI.RED)
+		_kv(body, "Tours joués", "%d   gain net du casino : %d €" % [int(g.st["roul_tours"]), int(g.st["roul_net"])])
 	if has_atm:
 		_sec(body, "DISTRIBUTEUR")
 		_kv(body, "Retraits aujourd'hui", "%d  (%d €)   frais encaissés : %d €" % [g.st["atm_retraits"], int(g.st["atm_total"]), int(g.st["atm_frais"])])

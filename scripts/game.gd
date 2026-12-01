@@ -77,6 +77,8 @@ var sign_board: Control
 var bins_extra: Array = []     # poubelles achetées : {"tile", "node"}
 var table := {}            # table de Blackjack : {"tile", "nodes"}
 var table_occ := {}
+var roul := {}             # table de Roulette : {"tile", "nodes"}
+var roul_occ := {}
 var wheel := {}            # {"tile": Vector2i, "nodes": Array, "disc": Sprite2D}
 var wheel_occ = null
 var bar_occ := {}          # case de siège -> client
@@ -406,13 +408,35 @@ func remove_table() -> void:
 	table_occ.clear()
 	_rebuild_astar()
 
-# Niveau du croupier en poste (0 = table fermée).
-func croupier_level() -> int:
-	if table.is_empty():
+# Croupiers triés par numéro : le premier sert le Blackjack s'il existe, puis la Roulette.
+func croupier_kinds() -> Array:
+	var kinds: Array = []
+	if not table.is_empty():
+		kinds.append("bj")
+	if not roul.is_empty():
+		kinds.append("roul")
+	return kinds
+
+func croupier_ids() -> Array:
+	var ids: Array = []
+	for e in StaffManager.roster:
+		if e["role"] == "croupier":
+			ids.append(e["id"])
+	ids.sort()
+	return ids
+
+# Niveau du croupier en poste à la table donnée (0 = table fermée).
+func croupier_level(kind: String = "bj") -> int:
+	var kinds := croupier_kinds()
+	var ki := kinds.find(kind)
+	if ki < 0:
 		return 0
-	for s in staff_nodes.values():
-		if is_instance_valid(s) and s.e["role"] == "croupier" and s.state == "idle" and not StaffManager.exhausted(s.e):
-			return int(s.e["niveau"])
+	var ids := croupier_ids()
+	if ki >= ids.size():
+		return 0
+	var s = staff_nodes.get(ids[ki], null)
+	if s != null and is_instance_valid(s) and s.state == "idle" and not StaffManager.exhausted(s.e):
+		return int(s.e["niveau"])
 	return 0
 
 func _table_free_seat():
@@ -441,6 +465,7 @@ func try_table(c: Client) -> bool:
 				c.machine.set_state("idle")
 		c.machine = null
 	c.state = Client.S.TABLE
+	c.table_kind = "bj"
 	c.turn_active = false
 	c.table_seat = seat
 	c.hands_left = Data.rng.randi_range(int(b["mains"][0]), int(b["mains"][1]))
@@ -449,6 +474,107 @@ func try_table(c: Client) -> bool:
 	c.set_bubble(-1)
 	c.go_to(seat)
 	return true
+
+# ------------------------------------------------------------------ roulette (J5)
+func roul_cells(t: Vector2i) -> Array:
+	var out: Array = []
+	for i in 4:
+		for j in 2:
+			out.append(Vector2i(t.x + i, t.y + j))
+	return out
+
+func roul_seat_tiles(t: Vector2i) -> Array:
+	return [Vector2i(t.x, t.y + 2), Vector2i(t.x + 1, t.y + 2), Vector2i(t.x + 2, t.y + 2), Vector2i(t.x + 3, t.y + 2), Vector2i(t.x - 1, t.y + 1), Vector2i(t.x + 4, t.y + 1)]
+
+func roul_post() -> Vector2:
+	var t: Vector2i = roul["tile"]
+	return Vector2((t.x + 1) * 32 + 16, (t.y - 1) * 32 + 16)
+
+func put_roul(t: Vector2i) -> void:
+	var s := Sprite2D.new()
+	s.texture = UI.tex("table_roul")
+	s.centered = false
+	s.position = Vector2(t.x * 32, t.y * 32)
+	s.z_index = -9
+	world.add_child(s)
+	roul = {"tile": t, "nodes": [s]}
+	for c in roul_cells(t):
+		solid[c] = true
+	_rebuild_astar()
+
+func remove_roul() -> void:
+	if roul.is_empty():
+		return
+	for n in roul["nodes"]:
+		n.queue_free()
+	for c in roul_cells(roul["tile"]):
+		solid.erase(c)
+	roul = {}
+	roul_occ.clear()
+	_rebuild_astar()
+
+func try_roul(c: Client) -> bool:
+	if roul.is_empty() or c.state != Client.S.PLAY or c.roul_refused or phase != "play":
+		return false
+	var b: Dictionary = Data.g("roulette")
+	if c.budget < float(b["budget_min"]) or croupier_level("roul") == 0:
+		return false
+	if Data.rng.randf() >= float(b["proba_visite"].get(c.profil, 0.2)):
+		c.roul_refused = true
+		return false
+	var seat = null
+	for s in roul_seat_tiles(roul["tile"]):
+		var o = roul_occ.get(s, null)
+		if o == null or not is_instance_valid(o) or o.state != Client.S.TABLE:
+			seat = s
+			break
+	if seat == null:
+		return false
+	if c.machine != null:
+		if c.machine.occupant == c:
+			c.machine.occupant = null
+			if c.machine.state != "broken":
+				c.machine.set_state("idle")
+		c.machine = null
+	c.state = Client.S.TABLE
+	c.table_kind = "roul"
+	c.turn_active = false
+	c.table_seat = seat
+	c.hands_left = Data.rng.randi_range(int(b["mains"][0]), int(b["mains"][1]))
+	c.hand_t = 0.0
+	roul_occ[seat] = c
+	c.set_bubble(-1)
+	c.go_to(seat)
+	return true
+
+func roul_spin(c: Client) -> void:
+	var b: Dictionary = Data.g("roulette")
+	var lvl := croupier_level("roul")
+	if lvl == 0:
+		c.hands_left = 0
+	else:
+		var bet: float = clampf(round(c.budget * Data.rng.randf_range(float(b["mise_pct"][0]), float(b["mise_pct"][1])) / 5.0) * 5.0, float(b["mise_min"]), float(b["mise_max"]))
+		if bet > c.budget:
+			c.hands_left = 0
+		else:
+			var win: bool = Data.rng.randf() < 18.0 / 37.0          # chance simple : avantage maison 2,7 %
+			c.budget += bet if win else -bet
+			money += -bet if win else bet
+			st["roul_tours"] += 1
+			st["roul_net"] += -bet if win else bet
+			c.frust = clampf(c.frust + float(b["frust_gain"] if win else b["frust_perte"]), 0.0, 100.0)
+			if bet >= 50.0:
+				_popup(c.position + Vector2(0, -34), "%s%d €" % ["+" if win else "-", int(bet)], UI.GOLD_L if win else UI.DIM, 1)
+			c.hands_left -= 1
+	c.hand_t = 0.0
+	if c.hands_left <= 0:
+		roul_occ.erase(c.table_seat)
+		c.roul_refused = true
+		c.table_kind = "bj"
+		c.state = Client.S.LOBBY
+		c.wait_start = t
+		lobby.append(c)
+		_lobby_wander(c)
 
 func table_hand(c: Client) -> void:
 	var b: Dictionary = Data.g("blackjack")
@@ -1646,7 +1772,7 @@ func _end_day() -> void:
 	var cf: Dictionary = Data.g("charges")
 	var couts: float = GameManager.diff()["couts"]
 	var loyer: float = cf["loyer_mois"] * couts * rent_mult()
-	var elec: float = n * float(Data.g("machines.electricite_mois")) + atms.size() * float(Data.g("atm.electricite_mois")) + (float(Data.g("bar.electricite_mois")) if not bar.is_empty() else 0.0) + (float(Data.g("roue.electricite_mois")) if not wheel.is_empty() else 0.0) + (float(Data.g("blackjack.electricite_mois")) if not table.is_empty() else 0.0) + (float(Data.g("extension1.electricite_mois")) if GameManager.extension >= 1 else 0.0) + (float(Data.g("extension2.electricite_mois")) if GameManager.extension >= 2 else 0.0)
+	var elec: float = n * float(Data.g("machines.electricite_mois")) + atms.size() * float(Data.g("atm.electricite_mois")) + (float(Data.g("bar.electricite_mois")) if not bar.is_empty() else 0.0) + (float(Data.g("roue.electricite_mois")) if not wheel.is_empty() else 0.0) + (float(Data.g("blackjack.electricite_mois")) if not table.is_empty() else 0.0) + (float(Data.g("roulette.electricite_mois")) if not roul.is_empty() else 0.0) + (float(Data.g("extension1.electricite_mois")) if GameManager.extension >= 1 else 0.0) + (float(Data.g("extension2.electricite_mois")) if GameManager.extension >= 2 else 0.0)
 	var prov: float = (loyer + elec) / cf["jours_par_mois"]          # provision journalière (indicateur et simu)
 	var brut: float = st["mises"] - st["gains"] + st["atm_frais"]
 	var salaires: float = StaffManager.daily_salaries() * couts
@@ -1724,7 +1850,7 @@ func _settle_debt(base: float) -> void:
 	em.warned_deficit = false
 
 func casino_value() -> float:
-	return EconomyManager.valeur_casino(n_owned(), not pause_room.is_empty()) + atms.size() * float(Data.g("atm.prix")) + (float(Data.g("bar.prix")) if not bar.is_empty() else 0.0) + (float(Data.g("roue.prix")) if not wheel.is_empty() else 0.0) + (float(Data.g("blackjack.prix")) if not table.is_empty() else 0.0) + (float(Data.g("extension1.prix")) if GameManager.extension >= 1 else 0.0) + (float(Data.g("extension2.prix")) if GameManager.extension >= 2 else 0.0) + (revet_total()) + bins_extra.reduce(func(a, b): return a + deco_price(b["kind"]), 0.0)
+	return EconomyManager.valeur_casino(n_owned(), not pause_room.is_empty()) + atms.size() * float(Data.g("atm.prix")) + (float(Data.g("bar.prix")) if not bar.is_empty() else 0.0) + (float(Data.g("roue.prix")) if not wheel.is_empty() else 0.0) + (float(Data.g("blackjack.prix")) if not table.is_empty() else 0.0) + (float(Data.g("roulette.prix")) if not roul.is_empty() else 0.0) + (float(Data.g("extension1.prix")) if GameManager.extension >= 1 else 0.0) + (float(Data.g("extension2.prix")) if GameManager.extension >= 2 else 0.0) + (revet_total()) + bins_extra.reduce(func(a, b): return a + deco_price(b["kind"]), 0.0)
 
 func _check_gameover(base: float) -> void:
 	var em := EconomyManager

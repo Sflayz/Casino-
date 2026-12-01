@@ -35,6 +35,9 @@ func _ready() -> void:
 	if "--test-ext" in args:
 		_test_ext()
 		return
+	if "--test-roul" in args:
+		_test_roul()
+		return
 	if "--test-ext2" in args:
 		_test_ext2()
 		return
@@ -230,6 +233,9 @@ func _shot(args: PackedStringArray) -> void:
 			g.buy_revet("murs")
 			g.put_bin(Vector2i(3, 6), "plante")
 			g.put_bin(Vector2i(10, 8), "statue")
+		if args.has("--roul"):
+			GameManager.tier = 2
+			g.put_roul(Vector2i(3, 5))
 		if args.has("--table"):
 			g.put_table(Vector2i(4, 4))
 		if args.has("--wheel"):
@@ -1160,4 +1166,60 @@ func _test_ext2() -> void:
 	print("TEST ext2 sauvegarde/chargement : %s" % r5)
 	DirAccess.remove_absolute(SaveManager.path("3"))
 	print("FIN TEST EXT2 : %s" % ("OK" if r0 and r1 and r2 and r3 and r4 and r5 else "ECHEC"))
+	get_tree().quit()
+
+
+func _test_roul() -> void:
+	GameManager.new_game("standard")
+	GameManager.tier = 2
+	var g := Game.new()
+	g.speed = 0
+	add_child(g)
+	g.put_table(Vector2i(2, 4))
+	g.put_roul(Vector2i(6, 4))
+	var r0: bool = g.roul_cells(Vector2i(6, 4)).size() == 8 and g.solid.has(Vector2i(9, 5)) and g.roul_seat_tiles(Vector2i(6, 4)).size() == 6
+	print("TEST roulette posée : 8 cases, 6 places -> %s" % r0)
+	var r1: bool = g.croupier_level("roul") == 0
+	StaffManager.roster.append({"id": 90, "nom": "C1", "role": "croupier", "niveau": 1, "trait": "rapide", "shift": "jour", "energie": 100.0, "absent": 0})
+	StaffManager.roster.append({"id": 91, "nom": "C2", "role": "croupier", "niveau": 2, "trait": "rapide", "shift": "jour", "energie": 100.0, "absent": 0})
+	g.open_doors()
+	g.arrivals.clear()
+	g._sync_staff()
+	for k in 40:
+		await get_tree().process_frame
+	var r2: bool = g.croupier_level("bj") == 1 and g.croupier_level("roul") == 2
+	print("TEST croupiers : roulette sans croupier=%s ; bj niv %d / roulette niv %d -> %s" % [r1, g.croupier_level("bj"), g.croupier_level("roul"), r2])
+	var c := Client.new()
+	g.ents.add_child(c)
+	c.setup(g, "habitue", 1.0, 400.0, 0.03)
+	c.position = Vector2(5 * 32 + 16, 8 * 32 + 16)
+	g.clients.append(c)
+	var m: Machine = g.machines[0]
+	c.machine = m
+	m.occupant = c
+	m.set_state("active")
+	c.state = Client.S.PLAY
+	c.started = true
+	Data.P["roulette"]["proba_visite"]["habitue"] = 1.0
+	var tot0: float = g.money + c.budget
+	var r3: bool = g.try_roul(c) and c.state == Client.S.TABLE and c.table_kind == "roul" and m.occupant == null
+	var guard := 0
+	while c.state == Client.S.TABLE and guard < 3000:
+		await get_tree().process_frame
+		guard += 1
+		c.hand_t += 4.0 if c.path.is_empty() else 0.0
+	var r4: bool = c.state != Client.S.TABLE and int(g.st["roul_tours"]) >= 6 and absf((g.money + c.budget) - tot0) < 0.01
+	print("TEST roulette : client assis=%s tours=%d argent conservé=%s" % [r3, int(g.st["roul_tours"]), r4])
+	# sauvegarde
+	var saved := SaveManager.save("3", g)
+	g.queue_free()
+	GameManager.new_game("standard")
+	var loaded := SaveManager.load_slot("3")
+	var g2 := Game.new()
+	g2.speed = 0
+	add_child(g2)
+	var r5: bool = saved and loaded and not g2.roul.is_empty() and g2.roul["tile"] == Vector2i(6, 4)
+	DirAccess.remove_absolute(SaveManager.path("3"))
+	print("TEST roulette sauvegarde : %s" % r5)
+	print("FIN TEST ROUL : %s" % ("OK" if r0 and r1 and r2 and r3 and r4 and r5 else "ECHEC"))
 	get_tree().quit()

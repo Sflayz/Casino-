@@ -731,5 +731,30 @@
         13
       ]
     ]
+  },
+  "roulette": {
+    "_note": "GDD v19 s4C : Roulette Europeenne 4x2, 7 500 EUR, 6 joueurs, 18 tours/h, mises 5-500, avantage fixe 2,7 %, entretien 90 EUR/mois, palier 2. HYPOTHESES : mise 3-8 % du budget sur chance simple (gain si p=18/37), 6-12 tours par visite, probas de visite, frustration.",
+    "prix": 7500,
+    "electricite_mois": 90,
+    "main_min": 3.33,
+    "edge": 0.027,
+    "mise_pct": [
+      0.03,
+      0.08
+    ],
+    "mise_min": 5,
+    "mise_max": 500,
+    "mains": [
+      6,
+      12
+    ],
+    "budget_min": 150,
+    "proba_visite": {
+      "curieux": 0.12,
+      "habitue": 0.45,
+      "mauvais_perdant": 0.4
+    },
+    "frust_perte": 2.0,
+    "frust_gain": -3.0
   }
 }

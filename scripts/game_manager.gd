@@ -4,6 +4,8 @@ var difficulty := "standard"
 var chapter := 1
 var resume := false
 var skip_onboarding := false
+var atm_fee := 0.02       # frais de retrait du distributeur (réglage du joueur)
+var atm_level := 0        # niveau du plafond de retrait (0 = 100 €, 1 = 250 €, 2 = 500 €)
 var tier := 0          # palier de progression (0 = Taudis) : débloqué par les étapes, pas par la note
 var settings := {"vol_master": 0.8, "vol_music": 0.7, "vol_sfx": 0.9, "slow_on_minigame": true, "rappels": true}
 const DIFFS := {
@@ -17,6 +19,9 @@ func diff() -> Dictionary:
 
 func new_game(d: String = "standard") -> void:
 	difficulty = d
+	atm_fee = float(Data.g("atm.frais_defaut"))
+	atm_level = 0
+	tier = 0
 	TimeManager.reset()
 	EconomyManager.reset(diff()["capital"])
 	PrestigeManager.reset()

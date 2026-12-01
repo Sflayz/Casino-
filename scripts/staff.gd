@@ -125,7 +125,7 @@ func _idle(dm: float) -> void:
 				c.k *= StaffManager.TRAITS[e["trait"]].get("frust", 1.0)
 				g.serve_front()
 		"technicien":
-			for m in g.machines:
+			for m in g.machines + g.atms:
 				if m.owned and m.state == "broken" and m.tech == null:
 					m.tech = self
 					task = m

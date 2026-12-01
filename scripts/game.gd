@@ -49,6 +49,7 @@ var cm: CanvasModulate
 var door_light: Sprite2D
 var shake := 0.0
 var player: Player
+var atms: Array = []
 var hud
 var cum_table: Array = []
 var leak_t := 120.0
@@ -242,6 +243,106 @@ func machine_at(t: Vector2i):
 		if m.owned and m.tile == t and m.visible:
 			return m
 	return null
+
+func atm_at(t: Vector2i):
+	for a in atms:
+		if a.tile == t and a.visible:
+			return a
+	return null
+
+func put_atm(t: Vector2i, existing = null) -> Atm:
+	var a: Atm = existing
+	if a == null:
+		a = Atm.new()
+		ents.add_child(a)
+		a.setup(self, t)
+		atms.append(a)
+	a.tile = t
+	a.position = Vector2(t.x * 32 + 16, t.y * 32 + 29)
+	a.visible = true
+	solid[t] = true
+	_rebuild_astar()
+	return a
+
+func remove_atm(a: Atm) -> void:
+	solid.erase(a.tile)
+	atms.erase(a)
+	a.queue_free()
+	_rebuild_astar()
+
+func atm_limit() -> int:
+	return int(Data.g("atm.max_par_palier")[clampi(GameManager.tier, 0, 4)])
+
+func atm_plafond() -> float:
+	return float(Data.g("atm.plafonds")[clampi(GameManager.atm_level, 0, 2)])
+
+# Un client à court de jetons passe au distributeur (si dispo) au lieu de repartir ruiné.
+func try_atm(c: Client) -> bool:
+	if atms.is_empty() or c.state == Client.S.LEAVE:
+		return false
+	var lim: int = Data.g("atm.retraits_max_par_visite")[clampi(GameManager.tier, 0, 4)]
+	if c.atm_uses >= lim:
+		return false
+	var proba: float = Data.g("atm.proba").get(c.profil, 0.0)
+	if Data.rng.randf() >= proba:
+		c.atm_uses = lim          # a refusé : ne retente pas
+		return false
+	var best: Atm = null
+	for a in atms:
+		if a.state != "broken" and a.free_slots() > 0 and (best == null or a.line.size() < best.line.size()):
+			best = a
+	if best == null:
+		return false
+	if c.machine != null:
+		if c.machine.occupant == c:
+			c.machine.occupant = null
+			if c.machine.state != "broken":
+				c.machine.set_state("idle")
+		c.machine = null
+	c.atm = best
+	c.atm_uses += 1
+	c.state = Client.S.ATM
+	c.turn_active = false
+	c.set_bubble(-1)
+	best.line.append(c)
+	var f := best.front()
+	var slot := f
+	if best.line.size() > 1:
+		slot = Vector2i(f.x + 1, f.y) if not solid.has(Vector2i(f.x + 1, f.y)) else Vector2i(f.x - 1, f.y)
+	c.go_to(slot)
+	return true
+
+func atm_withdraw(a: Atm, c: Client) -> void:
+	if not is_instance_valid(c) or c.state != Client.S.ATM:
+		return
+	var pr: Array = Data.g("atm.part_budget")
+	var amount := roundf(Data.rng.randf_range(pr[0], pr[1]) * c.budget_init / 10.0) * 10.0
+	amount = clampf(amount, 10.0, atm_plafond())
+	var fee_pct: float = GameManager.atm_fee
+	var fee: float = amount * fee_pct
+	money += fee
+	c.budget += amount - fee
+	c.budget0 += amount - fee
+	c.atm = null
+	if fee_pct > 0.04:
+		c.bump(5.0)
+		c.fee_high = true
+	elif fee_pct <= 0.0:
+		c.fee_free = true
+	st["atm_retraits"] += 1
+	st["atm_total"] += amount
+	st["atm_frais"] += fee
+	a.retraits += 1
+	a.total += amount
+	c.ticket = true
+	c.state = Client.S.LOBBY
+	c.wait_start = t
+	lobby.append(c)
+	_lobby_wander(c)
+	UI.sfx("coin", 1.2, -8.0, a.position)
+	_popup(a.position + Vector2(0, -50), "Ticket %d €" % int(amount - fee), UI.CYAN, 1)
+	if Data.rng.randf() < float(Data.g("atm.panne_par_retrait")) * GameManager.diff()["pannes"]:
+		a.break_down()
 
 func free_machine():
 	for m in machines:
@@ -493,6 +594,8 @@ func step(dm: float) -> void:
 		s.tick(dm)
 	for c in clients.duplicate():
 		c.tick(dm)
+	for a in atms:
+		a.tick(dm)
 	_update_queue()
 	_assign_machines()
 	if t >= vid:
@@ -746,7 +849,10 @@ func depart(c: Client, raison: String) -> void:
 		st["plaisir"] += p
 		var prop := 5.0 - 0.5 * c.max_puddles
 		var secu := PrestigeManager.securite_base() - (1.0 if c.witness else 0.0)
-		PrestigeManager.add_review(prop, float(p), 4.0 if c.unpleasant else 5.0, secu)
+		if not atms.is_empty() and GameManager.atm_level == 0:
+			secu = minf(5.0, secu + float(Data.g("atm.bonus_securite_plafond_bas")))
+		var pl := float(p) - (float(Data.g("atm.malus_plaisir_frais_haut")) if c.fee_high else 0.0) + (float(Data.g("atm.bonus_plaisir_frais_nul")) if c.fee_free else 0.0)
+		PrestigeManager.add_review(prop, pl, 4.0 if c.unpleasant else 5.0, secu)
 		if c.max_frust >= 85.0:
 			st["frustres"] += 1
 		if profit < 0:
@@ -842,6 +948,9 @@ func interactions(pos: Vector2) -> Array:
 		if m.owned and m.state == "broken":
 			out.append({"type": "repair", "pos": mc, "r": 30.0, "hold": 0.0, "ref": m, "prompt": "Réparer la machine %d" % (m.idx + 1)})
 
+	for a in atms:
+		if a.state == "broken":
+			out.append({"type": "repair", "pos": Vector2(a.tile.x * 32 + 16, a.tile.y * 32 + 48), "r": 30.0, "hold": 0.0, "ref": a, "prompt": "Réparer le distributeur"})
 	for p in puddles:
 		out.append({"type": "mop", "pos": center_of(p["tile"]), "r": 28.0, "hold": 1.5, "ref": p, "prompt": "Éponger la flaque"})
 	var best := []
@@ -875,13 +984,13 @@ func dialogue_calm(c: Client) -> void:
 	_popup(c.position + Vector2(0, -30), "-20 %", UI.GREEN)
 	msg("Tu apaises le client par la parole.", UI.GREEN)
 
-func repair_machine(m: Machine, manual := true) -> void:
+func repair_machine(m, manual := true) -> void:
 	m.set_state("idle")
 	if manual and ob.active and not ob.repare:
 		ob.repare = true
 		fx("sparks", m.position + Vector2(0, -26), 10)
 	UI.sfx("repair")
-	msg("Machine %d remise en service." % (m.idx + 1), UI.GREEN)
+	msg(("Machine %d remise en service." % (m.idx + 1)) if m is Machine else "Distributeur remis en service.", UI.GREEN)
 
 # ------------------------------------------------------------------ robot de test
 func _bot(dm: float) -> void:
@@ -890,6 +999,9 @@ func _bot(dm: float) -> void:
 	for m in machines:
 		if m.owned and m.state == "broken" and t - m.broke_t >= Data.g("reparation.delai_joueur_min"):
 			repair_machine(m)
+	for a in atms:
+		if a.state == "broken" and t - a.broke_t >= Data.g("reparation.delai_joueur_min"):
+			repair_machine(a)
 	for p in puddles.duplicate():
 		mop(p)
 
@@ -908,9 +1020,9 @@ func _end_day() -> void:
 	var cf: Dictionary = Data.g("charges")
 	var couts: float = GameManager.diff()["couts"]
 	var loyer: float = cf["loyer_mois"] * couts
-	var elec: float = n * float(Data.g("machines.electricite_mois"))
+	var elec: float = n * float(Data.g("machines.electricite_mois")) + atms.size() * float(Data.g("atm.electricite_mois"))
 	var prov: float = (loyer + elec) / cf["jours_par_mois"]          # provision journalière (indicateur et simu)
-	var brut: float = st["mises"] - st["gains"]
+	var brut: float = st["mises"] - st["gains"] + st["atm_frais"]
 	var salaires: float = StaffManager.daily_salaries() * couts
 	var base: float = brut - prov - salaires
 	var net_equiv: float = base - maxf(0.0, base) * cf["taxe"]
@@ -941,6 +1053,9 @@ func _end_day() -> void:
 	ob.jour_fini = true
 	UI.sfx("newday", 1.0, -8.0)
 	_check_gameover(base)
+	if phase == "bilan" and GameManager.tier == 0 and ob.all_done() and day >= 6:
+		GameManager.tier = 1
+		msg("Palier 1 : Petit Club. Le distributeur de billets est débloqué (Tab pour construire).", UI.GOLD_L)
 	if phase == "bilan" and not auto:
 		SaveManager.save("auto", self, true)
 	if hud != null:
@@ -984,7 +1099,7 @@ func _settle_debt(base: float) -> void:
 	em.warned_deficit = false
 
 func casino_value() -> float:
-	return EconomyManager.valeur_casino(n_owned(), not pause_room.is_empty())
+	return EconomyManager.valeur_casino(n_owned(), not pause_room.is_empty()) + atms.size() * float(Data.g("atm.prix"))
 
 func _check_gameover(base: float) -> void:
 	var em := EconomyManager

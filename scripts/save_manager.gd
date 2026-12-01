@@ -44,6 +44,9 @@ func save(slot: String, g, next_day := false) -> bool:
 	var ms: Array = []
 	for m in g.machines:
 		ms.append({"idx": m.idx, "owned": m.owned, "tile": [m.tile.x, m.tile.y], "model": m.model, "broken": m.state == "broken"})
+	var atl: Array = []
+	for a in g.atms:
+		atl.append({"tile": [a.tile.x, a.tile.y], "broken": a.state == "broken"})
 	var pr: Variant = null
 	if not g.pause_room.is_empty():
 		pr = [g.pause_room["tile"].x, g.pause_room["tile"].y]
@@ -60,6 +63,9 @@ func save(slot: String, g, next_day := false) -> bool:
 		"staff": {"roster": StaffManager.roster, "next_id": StaffManager.next_id},
 		"machines": ms,
 		"pause_room": pr,
+		"atms": atl,
+		"atm_fee": GameManager.atm_fee,
+		"atm_level": GameManager.atm_level,
 		"onboarding": {"active": ob.active, "flaques": ob.flaques, "repare": ob.repare, "caisse": ob.caisse, "jour_fini": ob.jour_fini or next_day, "amelioration": ob.amelioration},
 	}
 	var f := FileAccess.open(path(slot), FileAccess.WRITE)
@@ -90,6 +96,8 @@ func load_slot(slot: String) -> bool:
 	GameManager.tier = int(d.get("tier", 0))
 	GameManager.new_game(GameManager.difficulty)
 	GameManager.tier = int(d.get("tier", 0))
+	GameManager.atm_fee = float(d.get("atm_fee", 0.02))
+	GameManager.atm_level = int(d.get("atm_level", 0))
 	var e: Dictionary = d["economy"]
 	var em := EconomyManager
 	em.money = float(e["money"])
@@ -128,6 +136,10 @@ func apply_world(g) -> void:
 			m.set_state("broken" if sm["broken"] else "idle")
 			m.broke_t = 0.0
 		m.refresh()
+	for sa in d.get("atms", []):
+		var at: Atm = g.put_atm(Vector2i(int(sa["tile"][0]), int(sa["tile"][1])))
+		if sa["broken"]:
+			at.set_state("broken")
 	if d["pause_room"] != null:
 		g.put_pause(Vector2i(int(d["pause_room"][0]), int(d["pause_room"][1])))
 	g.rebuild_astar()

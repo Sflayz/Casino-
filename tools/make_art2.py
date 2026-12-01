@@ -337,5 +337,74 @@ def pause_room():
     im.save(OUT / "pause_room.png")
 
 
+def atm_frame(state, f):
+    """Distributeur de billets 32x40 : corps bleu nuit, néon cyan, écran, clavier, fente à billets."""
+    im = Image.new("RGBA", (32, 40), (0, 0, 0, 0))
+    body = (46, 52, 84)
+    rect(im, 5, 37, 9, 39, (30, 28, 40)); rect(im, 22, 37, 26, 39, (30, 28, 40))
+    rect(im, 4, 4, 27, 37, body)
+    rect(im, 4, 4, 27, 5, shade(body, 1.35)); rect(im, 4, 4, 5, 37, shade(body, 1.2))
+    rect(im, 26, 4, 27, 37, shade(body, 0.7)); rect(im, 4, 36, 27, 37, shade(body, 0.65))
+    # enseigne néon
+    rect(im, 6, 0, 25, 4, (24, 20, 34))
+    neon = {"idle": (80, 230, 255), "busy": (255, 255, 255), "broken": (90, 40, 50)}[state]
+    if state == "idle" and f == 1:
+        neon = (60, 180, 210)
+    if state == "broken" and f == 1:
+        neon = (200, 50, 50)
+    rect(im, 8, 1, 23, 3, neon)
+    # écran
+    rect(im, 6, 8, 25, 19, (20, 20, 30))
+    scr = {"idle": (90, 200, 230), "busy": (240, 250, 255), "broken": (12, 10, 16)}[state]
+    rect(im, 7, 9, 24, 18, scr)
+    if state != "broken":
+        rect(im, 9, 11, 22, 12, shade(scr, 0.75))                  # ligne de texte
+        rect(im, 9, 14, 17, 15, shade(scr, 0.75))
+        if state == "busy":
+            rect(im, 19, 14, 22, 16, (60, 200, 90))
+        else:
+            px(im, 21 + f, 15, (255, 255, 255))
+    else:
+        r = random.Random(5 + f)
+        for _ in range(26):
+            px(im, r.randint(7, 24), r.randint(9, 18), r.choice(((60, 60, 70), (110, 110, 120))))
+        for k in range(9):
+            px(im, 9 + k, 10 + (k * 5) % 8, (200, 200, 210))
+        for _ in range(4 + 3 * f):
+            px(im, r.randint(4, 27), r.randint(0, 9), r.choice(((255, 240, 120), (255, 180, 60))))
+    # clavier
+    rect(im, 6, 22, 25, 30, (30, 32, 50))
+    for yy in (23, 26, 29 - 1):
+        for xx in range(8, 23, 4):
+            rect(im, xx, yy, xx + 2, yy + 1, (170, 175, 200) if state != "broken" else (70, 70, 80))
+    # fente à billets
+    rect(im, 9, 32, 22, 34, (10, 8, 12))
+    if state == "busy":
+        rect(im, 11, 31, 20, 33, (235, 225, 150)); rect(im, 11, 31, 20, 31, (250, 240, 180))
+    outline(im)
+    return im
+
+
+def atm_sheet():
+    frames = [atm_frame("idle", 0), atm_frame("idle", 1), atm_frame("busy", 0), atm_frame("busy", 1), atm_frame("broken", 0), atm_frame("broken", 1)]
+    sheet = Image.new("RGBA", (32 * len(frames), 40), (0, 0, 0, 0))
+    for i, fr in enumerate(frames):
+        sheet.paste(fr, (32 * i, 0))
+    sheet.save(OUT / "atm.png")
+
+
+def ticket():
+    im = Image.new("RGBA", (8, 10), (0, 0, 0, 0))
+    rect(im, 1, 0, 6, 9, (245, 240, 220))
+    rect(im, 1, 0, 6, 0, (255, 255, 255))
+    for yy in (2, 4, 6):
+        rect(im, 2, yy, 5, yy, (150, 140, 110))
+    px(im, 2, 8, (200, 60, 60)); px(im, 3, 8, (200, 60, 60))
+    outline(im)
+    im.save(OUT / "ticket.png")
+
+
 if __name__ == "__main__":
     pause_room()
+    atm_sheet()
+    ticket()

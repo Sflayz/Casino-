@@ -373,14 +373,17 @@ func _fin_build() -> void:
 		ui = null
 		g.minigame_open = false
 	var em := EconomyManager
-	_begin("Finances", 330)
-	var y := 300.0
+	var has_atm: bool = g.atms.size() > 0 or GameManager.tier >= 1
+	var h := 400.0 if has_atm else 300.0
+	var top := 270.0 - h / 2.0
+	_begin("Finances", h)
+	var y := top + 48.0
 	var rows := [
 		["Trésorerie", "%d €" % int(g.money), UI.GOLD_L if g.money >= 1500.0 else UI.RED],
 		["Fonds de roulement", "seuil 1 500 €", UI.CREAM],
 		["Dette (prêt d'urgence)", "%d €" % int(em.debt), UI.RED if em.debt > 0.0 else UI.CREAM],
 		["Valeur du casino", "%d €" % int(g.casino_value()), UI.CREAM],
-		["Charges (dimanche)", "loyer %d € + élec. %d €" % [int(Data.g("charges.loyer_mois") * GameManager.diff()["couts"]), g.n_owned() * int(Data.g("machines.electricite_mois"))], UI.CREAM],
+		["Charges (dimanche)", "loyer %d € + élec. %d €" % [int(Data.g("charges.loyer_mois") * GameManager.diff()["couts"]), g.n_owned() * int(Data.g("machines.electricite_mois")) + g.atms.size() * int(Data.g("atm.electricite_mois"))], UI.CREAM],
 		["Taxe sur le bénéfice", "12 % du mois positif", UI.CREAM],
 	]
 	for r in rows:
@@ -393,30 +396,78 @@ func _fin_build() -> void:
 		y += 20.0
 	if em.debt > 0.0:
 		var warn := UI.label("Dette > 50 %% de la valeur (%d €) = faillite." % int(g.casino_value() * 0.5), 1, UI.RED)
-		warn.position = Vector2(300, y + 4)
+		warn.position = Vector2(300, y + 2)
 		ui.add_child(warn)
+	y += 26.0
 	var amts := [100, 500, 1000]
 	var x := 296.0
 	for a2 in amts:
-		var bt := UI.small_button("Rembourser %d" % a2, "gold", Vector2(110, 30))
-		bt.position = Vector2(x, 400)
+		var bt := UI.small_button("Rembourser %d" % a2, "gold", Vector2(110, 26))
+		bt.position = Vector2(x, y)
 		bt.disabled = em.debt <= 0.0 or g.money < 1.0
 		bt.pressed.connect(func():
 			g.repay(float(a2))
 			_fin_build())
 		ui.add_child(bt)
 		x += 118.0
-	var close_b := UI.small_button("Fermer", "red", Vector2(100, 30))
-	close_b.position = Vector2(560, 440)
-	close_b.pressed.connect(close)
-	ui.add_child(close_b)
+	y += 34.0
 	if em.debt > 0.0 and g.phase != "play":
-		var all := UI.small_button("Tout rembourser", "gold", Vector2(140, 30))
-		all.position = Vector2(296, 440)
+		var all := UI.small_button("Tout rembourser", "gold", Vector2(140, 26))
+		all.position = Vector2(296, y)
 		all.pressed.connect(func():
 			g.repay(em.debt)
 			_fin_build())
 		ui.add_child(all)
+	if has_atm:
+		var sep := ColorRect.new()
+		sep.color = UI.GOLD
+		sep.position = Vector2(296, y + 32)
+		sep.size = Vector2(368, 1)
+		ui.add_child(sep)
+		var t2 := UI.label("DISTRIBUTEUR", 1, UI.GOLD)
+		t2.position = Vector2(300, y + 40)
+		ui.add_child(t2)
+		var inf := UI.label("Retraits : %d  (%d €)   Frais encaissés : %d €" % [g.st["atm_retraits"], int(g.st["atm_total"]), int(g.st["atm_frais"])], 1, UI.CREAM)
+		inf.position = Vector2(300, y + 58)
+		ui.add_child(inf)
+		var locked: bool = g.phase == "play" or g.phase == "closing"
+		var fl := UI.label("Frais de retrait", 1, UI.DIM)
+		fl.position = Vector2(300, y + 82)
+		ui.add_child(fl)
+		var fees: Array = Data.g("atm.frais")
+		var fx := 420.0
+		for f in fees:
+			var fb := UI.small_button("%d %%" % int(round(f * 100.0)), "red" if absf(GameManager.atm_fee - f) < 0.001 else "gold", Vector2(56, 24))
+			fb.position = Vector2(fx, y + 76)
+			fb.disabled = locked
+			var fv: float = f
+			fb.pressed.connect(func():
+				GameManager.atm_fee = fv
+				_fin_build())
+			ui.add_child(fb)
+			fx += 62.0
+		var pl := UI.label("Plafond de retrait", 1, UI.DIM)
+		pl.position = Vector2(300, y + 112)
+		ui.add_child(pl)
+		var pv := UI.label("%d €" % int(g.atm_plafond()), 1, UI.CREAM)
+		pv.position = Vector2(420, y + 112)
+		ui.add_child(pv)
+		if GameManager.atm_level < 2:
+			var cost: int = Data.g("atm.prix_plafond")[GameManager.atm_level]
+			var nxt: int = Data.g("atm.plafonds")[GameManager.atm_level + 1]
+			var ub := UI.small_button("Passer à %d € : %d €" % [nxt, cost], "gold", Vector2(190, 24))
+			ub.position = Vector2(474, y + 106)
+			ub.disabled = g.money < cost
+			ub.pressed.connect(func():
+				g.money -= cost
+				GameManager.atm_level += 1
+				UI.sfx("buy")
+				_fin_build())
+			ui.add_child(ub)
+	var close_b := UI.small_button("Fermer", "red", Vector2(100, 28))
+	close_b.position = Vector2(560, top + h - 38)
+	close_b.pressed.connect(close)
+	ui.add_child(close_b)
 
 func open_calm(c) -> void:
 	if g.minigame_open or c == null:

@@ -1,11 +1,18 @@
 class_name Client extends Node2D
-enum S { ENTER, QUEUE, LOBBY, TO_MACHINE, PLAY, LEAVE, REFUSED }
+enum S { ENTER, QUEUE, LOBBY, TO_MACHINE, PLAY, LEAVE, REFUSED, ATM }
 var g
 var state := S.ENTER
 var profil := "curieux"
 var k := 1.0
 var budget := 0.0
 var budget0 := 0.0
+var budget_init := 0.0
+var atm = null
+var atm_uses := 0
+var fee_high := false
+var fee_free := false
+var ticket := false
+var ticket_spr: Sprite2D
 var pct := 0.03
 var frust := 0.0
 var max_frust := 0.0
@@ -32,6 +39,7 @@ func setup(game, prof: String, kk: float, b: float, p: float) -> void:
 	k = kk
 	budget = b
 	budget0 = b
+	budget_init = b
 	pct = p
 	spr = Sprite2D.new()
 	look = "%s_%s" % [prof, ["a", "b", "c"][Data.rng.randi() % (3 if prof != "mauvais_perdant" else 2)]]
@@ -45,6 +53,11 @@ func setup(game, prof: String, kk: float, b: float, p: float) -> void:
 	bubble.position = Vector2(0, -38)
 	bubble.visible = false
 	add_child(bubble)
+	ticket_spr = Sprite2D.new()
+	ticket_spr.texture = UI.tex("ticket")
+	ticket_spr.position = Vector2(9, -14)
+	ticket_spr.visible = false
+	add_child(ticket_spr)
 
 func set_bubble(i: int) -> void:
 	if i < 0:
@@ -100,6 +113,7 @@ func _process(delta: float) -> void:
 	elif state == S.LEAVE and raison_sad:
 		f = 20
 	spr.frame = f
+	ticket_spr.visible = ticket and (state == S.LOBBY or state == S.TO_MACHINE)
 	if frust >= 85.0 and state != S.LEAVE:
 		# halo rouge qui pulse + vibration de l'icône : client à bout
 		var k := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 90.0)
@@ -157,12 +171,17 @@ func tick(dm: float) -> void:
 				machine.occupant = self
 				machine.reserved = null
 				machine.set_state("active")
+				ticket = false
 				attente += maxf(0.0, g.t - wait_start)
 				started = true
 				turn_t = 0.0
 				set_bubble(-1)
 		S.PLAY:
 			_play(dm)
+		S.ATM:
+			if g.puddles.size() > 0:
+				bump(0.1 * g.puddles.size() * dm * k)
+			moving_step(dm)
 		S.LEAVE:
 			set_bubble(1 if incident else (-1))
 			if moving_step(dm):
@@ -195,7 +214,8 @@ func _play(dm: float) -> void:
 		g.incident(self)
 		return
 	if budget < mise_min:
-		g.depart(self, "ruine")
+		if not g.try_atm(self):
+			g.depart(self, "ruine")
 		return
 	if not turn_active:
 		var mise0: float = maxf(mise_min, round(pct * budget / m["mise_pas"]) * m["mise_pas"])
@@ -235,6 +255,8 @@ func _play(dm: float) -> void:
 		raison = "duree"
 	elif budget < mise_min:
 		raison = "ruine"
+	if raison == "ruine" and g.try_atm(self):
+		return
 	if raison != "":
 		g.depart(self, raison)
 		return

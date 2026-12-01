@@ -9,9 +9,11 @@ var tile := Vector2i(-1, -1)
 var valid := false
 var ghost: Sprite2D
 var ghost_pause: Sprite2D
+var ghost_atm: Sprite2D
 const ITEMS := {
 	"machine": {"nom": "Machine Rouillée 777", "prix": 350.0},
 	"pause": {"nom": "Salle de Pause", "prix": 1200.0},
+	"atm": {"nom": "Distributeur de billets", "prix": 1200.0},
 }
 const RESELL := 0.5
 
@@ -26,6 +28,13 @@ func setup(game) -> void:
 	ghost.offset = Vector2(-16, -37)
 	ghost.visible = false
 	add_child(ghost)
+	ghost_atm = Sprite2D.new()
+	ghost_atm.texture = UI.tex("atm")
+	ghost_atm.hframes = 6
+	ghost_atm.centered = false
+	ghost_atm.offset = Vector2(-16, -37)
+	ghost_atm.visible = false
+	add_child(ghost_atm)
 	ghost_pause = Sprite2D.new()
 	ghost_pause.texture = UI.tex("pause_room")
 	ghost_pause.centered = false
@@ -59,11 +68,14 @@ func _cancel_carry() -> void:
 	if carried != null:
 		if carried["kind"] == "machine":
 			g.put_machine(carried["ref"], carried["from"])
+		elif carried["kind"] == "atm":
+			g.put_atm(carried["from"], carried["ref"])
 		else:
 			g.put_pause(carried["from"])
 		carried = null
 	ghost.visible = false
 	ghost_pause.visible = false
+	ghost_atm.visible = false
 
 func _process(_d: float) -> void:
 	if not active:
@@ -73,6 +85,7 @@ func _process(_d: float) -> void:
 	if mp.x < 224 or mp.x > 736 or mp.y < 48 or mp.y > 432:
 		ghost.visible = false
 		ghost_pause.visible = false
+		ghost_atm.visible = false
 		tile = Vector2i(-1, -1)
 		return
 	tile = g.tile_of(g.screen_to_world(mp))
@@ -83,6 +96,7 @@ func _process(_d: float) -> void:
 		kind = carried["kind"]
 	ghost.visible = kind == "machine"
 	ghost_pause.visible = kind == "pause"
+	ghost_atm.visible = kind == "atm"
 	if kind == "":
 		return
 	valid = can_place(kind, tile)
@@ -90,6 +104,9 @@ func _process(_d: float) -> void:
 	if kind == "machine":
 		ghost.position = Vector2(tile.x * 32 + 16, tile.y * 32 + 29)
 		ghost.modulate = col
+	elif kind == "atm":
+		ghost_atm.position = Vector2(tile.x * 32 + 16, tile.y * 32 + 29)
+		ghost_atm.modulate = col
 	else:
 		ghost_pause.position = Vector2(tile.x * 32, tile.y * 32)
 		ghost_pause.modulate = col
@@ -101,7 +118,7 @@ func _draw() -> void:
 	if tile.x >= 0:
 		draw_rect(Rect2(tile.x * 32, tile.y * 32, 32, 32), Color(1, 0.9, 0.5, 0.35) if tool != "sell" else Color(1, 0.3, 0.3, 0.35), false, 2.0)
 		var kind: String = item if tool == "place" else (carried["kind"] if carried != null else "")
-		if kind == "machine":
+		if kind == "machine" or kind == "atm":
 			draw_rect(Rect2(tile.x * 32 + 4, (tile.y + 1) * 32 + 4, 24, 24), Color(0.5, 0.9, 1.0, 0.18))
 
 # ---- règles de placement
@@ -120,11 +137,11 @@ func can_place(kind: String, t: Vector2i) -> bool:
 			return false
 		if g.solid.has(c) and not own_cells.has(c):
 			return false
-		if kind == "machine" and g.pause_cells.has(c):
+		if (kind == "machine" or kind == "atm") and g.pause_cells.has(c):
 			return false
-		if kind == "pause" and g.machine_at(c) != null:
+		if kind == "pause" and (g.machine_at(c) != null or g.atm_at(c) != null):
 			return false
-	if kind == "machine":
+	if kind == "machine" or kind == "atm":
 		var f := Vector2i(t.x, t.y + 1)
 		if f.y > 10 or (g.solid.has(f) and not own_cells.has(f)) or g.pause_cells.has(f):
 			return false
@@ -187,7 +204,15 @@ func _place_new() -> void:
 		UI.sfx("error")
 		g.msg("Pas assez de trésorerie (%s)." % Data.money(price), UI.RED)
 		return
-	if item == "machine":
+	if item == "atm":
+		if g.atms.size() >= g.atm_limit():
+			g.msg("Distributeur : %d maximum à ce palier." % g.atm_limit(), UI.DIM)
+			UI.sfx("error")
+			return
+		g.money -= price
+		g.put_atm(tile)
+		g.msg("Distributeur installé (-%d €). Les clients à court de jetons peuvent retirer un ticket de jeu." % int(price), UI.GOLD_L)
+	elif item == "machine":
 		var m = g.free_machine()
 		if m == null:
 			g.msg("Plus de machine en réserve (6 max au Taudis).", UI.DIM)
@@ -214,6 +239,14 @@ func _place_new() -> void:
 	set_tool("move")
 
 func _pick() -> void:
+	var a = g.atm_at(tile)
+	if a != null:
+		carried = {"kind": "atm", "ref": a, "from": a.tile}
+		g.solid.erase(a.tile)
+		g.rebuild_astar()
+		a.visible = false
+		UI.sfx("click")
+		return
 	var m = g.machine_at(tile)
 	if m != null:
 		carried = {"kind": "machine", "ref": m, "from": m.tile}
@@ -233,15 +266,26 @@ func _drop() -> void:
 		return
 	if carried["kind"] == "machine":
 		g.put_machine(carried["ref"], tile)
+	elif carried["kind"] == "atm":
+		g.put_atm(tile, carried["ref"])
 	else:
 		g.put_pause(tile)
 	carried = null
+	ghost_atm.visible = false
 	ghost.visible = false
 	ghost_pause.visible = false
 	UI.sfx("buy", 1.2, -6.0)
 	g.msg("Déplacé (gratuit).", UI.DIM)
 
 func _sell_at() -> void:
+	var a = g.atm_at(tile)
+	if a != null:
+		var va: float = ITEMS["atm"]["prix"] * RESELL
+		g.money += va
+		g.remove_atm(a)
+		g.msg("Distributeur revendu : +%d € (50 %%)." % int(va), UI.GOLD_L)
+		UI.sfx("coin")
+		return
 	var m = g.machine_at(tile)
 	if m != null:
 		var v: float = ITEMS["machine"]["prix"] * RESELL

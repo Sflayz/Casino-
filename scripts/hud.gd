@@ -176,7 +176,7 @@ func setup(game) -> void:
 	var bt := UI.label("CONSTRUIRE", 2, UI.GOLD)
 	bt.position = Vector2(760, 60)
 	build_panel.add_child(bt)
-	var entries := [["machine", "Machine Rouillée", "350 €"], ["pause", "Salle de Pause", "1 200 €"]]
+	var entries := [["machine", "Machine Rouillée", "350 €"], ["pause", "Salle de Pause", "1 200 €"], ["atm", "Distributeur", "1 200 €"]]
 	var by := 92
 	for en in entries:
 		var b := UI.small_button("%s  %s" % [en[1], en[2]], "gold", Vector2(176, 28))
@@ -435,6 +435,10 @@ func _update_card() -> void:
 	card.position = Vector2(clampf(mp.x + 16, 232, 728 - 176), clampf(mp.y + 12, 52, 428 - 128))
 
 func set_build_mode(on: bool) -> void:
+	if build_btns.has("atm"):
+		var unlocked: bool = GameManager.tier >= 1
+		build_btns["atm"].disabled = not unlocked
+		build_btns["atm"].text = "Distributeur  1 200 €" if unlocked else "Distributeur (palier 1)"
 	build_panel.visible = on
 	for n in get_children():
 		pass

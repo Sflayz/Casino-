@@ -11,6 +11,9 @@ func _ready() -> void:
 	if "--test" in args:
 		_test()
 		return
+	if "--test-atm" in args:
+		_test_atm()
+		return
 	if "--test-save" in args:
 		_test_save()
 		return
@@ -71,6 +74,9 @@ func _auto(args: PackedStringArray) -> void:
 	var g := Game.new()
 	g.auto = true
 	add_child(g)
+	if "--atm" in args:
+		g.put_atm(Vector2i(3, 5))
+		print("ATM posé, frais %d %%, plafond %d €" % [int(GameManager.atm_fee * 100), int(g.atm_plafond())])
 	var tot := {"net": 0.0, "net_av": 0.0, "plaisir": 0.0, "servis": 0.0, "arr": 0.0, "perdus": 0.0, "frustres": 0.0}
 	for d in days:
 		var guard := 0
@@ -154,10 +160,19 @@ func _shot(args: PackedStringArray) -> void:
 			g.step(0.1)
 		g._spawn_puddle()
 		g._spawn_puddle()
+		if args.has("--atm"):
+			GameManager.tier = 1
+			var atm_n := g.put_atm(Vector2i(10, 4))
+			atm_n.set_state("busy")
+			g.st["atm_retraits"] = 3
+			g.st["atm_total"] = 240.0
+			g.st["atm_frais"] = 4.8
 		for a in args:
 			if a.begins_with("--modal="):
 				var kind := a.substr(8)
-				if kind == "repair":
+				if kind == "finances":
+					g.hud.modals.open_finances()
+				elif kind == "repair":
 					g.machines[2].set_state("broken")
 					g.hud.open_repair(g.machines[2])
 				elif g.clients.size() > 0:
@@ -449,4 +464,105 @@ func _test_save() -> void:
 		ok = ok and checks[k]
 	print("FIN TEST SAUVEGARDE : %s" % ("OK" if ok else "ECHEC"))
 	DirAccess.remove_absolute(SaveManager.path("3"))
+	get_tree().quit()
+
+func _test_atm() -> void:
+	var ok := true
+	GameManager.new_game("standard")
+	var g := Game.new()
+	g.speed = 0
+	add_child(g)
+	g.open_doors()
+	g.arrivals.clear()
+	# palier 0 : pas de distributeur autorisé
+	var t0: bool = g.atm_limit() == 0
+	print("TEST palier 0 : limite=%d -> %s" % [g.atm_limit(), "OK" if t0 else "ECHEC"])
+	ok = ok and t0
+	GameManager.tier = 1
+	var a: Atm = g.put_atm(Vector2i(5, 6))
+	Data.P["atm"]["proba"]["mauvais_perdant"] = 1.0
+	Data.P["atm"]["panne_par_retrait"] = 0.0
+	GameManager.atm_fee = 0.04
+	GameManager.atm_level = 1
+	# client ruiné sur la machine 0
+	var c := Client.new()
+	g.ents.add_child(c)
+	c.setup(g, "mauvais_perdant", 1.0, 200.0, 0.03)
+	c.position = Vector2(5 * 32 + 16, 7 * 32 + 16)
+	g.clients.append(c)
+	var m: Machine = g.machines[0]
+	c.machine = m
+	m.occupant = c
+	m.set_state("active")
+	c.state = Client.S.PLAY
+	c.started = true
+	c.budget = 1.0
+	var money0: float = g.money
+	c._play(1.0)
+	var t1: bool = c.state == Client.S.ATM and a.line.has(c) and m.occupant == null
+	print("TEST client ruiné -> distributeur: %s" % ("OK" if t1 else "ECHEC"))
+	ok = ok and t1
+	for i in 200:
+		g.step(0.5)
+		if c.state != Client.S.ATM:
+			break
+	var gained: float = c.budget - 1.0
+	var fee: float = g.money - money0
+	var t2: bool = c.state != Client.S.ATM and c.ticket and gained > 0.0 and gained <= 250.0 and absf(fee - (gained / 0.96) * 0.04) < 0.6
+	print("TEST retrait: ticket=%d € frais=%.2f € état=%d -> %s" % [gained, fee, c.state, "OK" if t2 else "ECHEC"])
+	ok = ok and t2
+	var t3: bool = g.st["atm_retraits"] == 1 and absf(g.st["atm_frais"] - fee) < 0.01
+	print("TEST compteurs du jour: %s" % ("OK" if t3 else "ECHEC"))
+	ok = ok and t3
+	# plafond : 250 € max
+	var big := Client.new()
+	g.ents.add_child(big)
+	big.setup(g, "mauvais_perdant", 1.0, 9000.0, 0.03)
+	g.clients.append(big)
+	big.state = Client.S.ATM
+	big.atm = a
+	a.line = [big]
+	g.atm_withdraw(a, big)
+	var t4: bool = big.budget <= 9000.0 + 250.0 and big.budget > 9000.0
+	print("TEST plafond 250 € respecté: +%d € -> %s" % [big.budget - 9000.0, "OK" if t4 else "ECHEC"])
+	ok = ok and t4
+	# file : 2 personnes max
+	a.line = []
+	var cs: Array = []
+	for i in 3:
+		var cc := Client.new()
+		g.ents.add_child(cc)
+		cc.setup(g, "mauvais_perdant", 1.0, 100.0, 0.03)
+		cc.started = true
+		cc.state = Client.S.PLAY
+		cs.append(cc)
+		g.clients.append(cc)
+	var taken := 0
+	for cc in cs:
+		if g.try_atm(cc):
+			taken += 1
+	var t5: bool = taken == 2
+	print("TEST file max 2: %d acceptés -> %s" % [taken, "OK" if t5 else "ECHEC"])
+	ok = ok and t5
+	# panne et réparation
+	a.line = []
+	a.break_down()
+	var t6: bool = a.state == "broken" and not g.try_atm(cs[2])
+	g.repair_machine(a, false)
+	var t7: bool = a.state == "idle"
+	print("TEST panne bloque les retraits: %s ; réparation: %s" % ["OK" if t6 else "ECHEC", "OK" if t7 else "ECHEC"])
+	ok = ok and t6 and t7
+	# sauvegarde / chargement du distributeur
+	var saved := SaveManager.save("3", g)
+	g.queue_free()
+	GameManager.new_game("standard")
+	SaveManager.load_slot("3")
+	var g2 := Game.new()
+	g2.speed = 0
+	add_child(g2)
+	var t8: bool = saved and g2.atms.size() == 1 and g2.atms[0].tile == Vector2i(5, 6) and GameManager.atm_level == 1 and absf(GameManager.atm_fee - 0.04) < 0.001
+	print("TEST sauvegarde du distributeur: %s" % ("OK" if t8 else "ECHEC"))
+	ok = ok and t8
+	DirAccess.remove_absolute(SaveManager.path("3"))
+	print("FIN TEST ATM : %s" % ("OK" if ok else "ECHEC"))
 	get_tree().quit()

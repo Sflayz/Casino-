@@ -230,6 +230,9 @@ func _shot(args: PackedStringArray) -> void:
 		g._spawn_puddle()
 		if args.has("--sel"):
 			g.hud.sel_machine = g.machines[1]
+		for a in args:
+			if a.begins_with("--modal="):
+				g.set_meta("modal", a.substr(8))
 		if args.has("--ext"):
 			GameManager.tier = 1
 			g.expand_room(true)
@@ -326,6 +329,14 @@ func _shot(args: PackedStringArray) -> void:
 					g.hud.force_client = c
 					break
 			g.player.position = Vector2(8 * 32 + 16, 6 * 32 + 16)
+	if current != null and current.has_meta("modal"):
+		var mk: String = current.get_meta("modal")
+		if mk == "fin":
+			current.hud.modals.open_finances()
+		elif mk == "road":
+			current.hud.modals.open_roadmap()
+		elif mk == "staff":
+			current.hud.modals.open_staff()
 	for i in 12:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw

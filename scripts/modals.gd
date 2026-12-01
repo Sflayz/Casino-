@@ -610,11 +610,11 @@ func _fin_build() -> void:
 	var has_atm: bool = g.atms.size() > 0 or GameManager.tier >= 1
 	var body := _frame("Finances", 680, 459)
 	_sec(body, "TRÉSORERIE")
-	_kv(body, "Trésorerie", "%d €" % int(g.money), UI.GOLD_L if g.money >= 1500.0 else UI.RED)
+	_kv(body, "Trésorerie", Data.money(g.money), UI.GOLD_L if g.money >= 1500.0 else UI.RED)
 	_kv(body, "Fonds de roulement", "seuil 1 500 €")
-	_kv(body, "Dette (prêt d'urgence)", "%d €" % int(em.debt), UI.RED if em.debt > 0.0 else UI.CREAM)
-	_kv(body, "Valeur du casino", "%d €" % int(g.casino_value()))
-	_kv(body, "Charges (dimanche)", "loyer %d € + élec. %d €" % [int(Data.g("charges.loyer_mois") * GameManager.diff()["couts"]), g.n_owned() * int(Data.g("machines.electricite_mois")) + g.atms.size() * int(Data.g("atm.electricite_mois")) + (int(Data.g("bar.electricite_mois")) if not g.bar.is_empty() else 0)])
+	_kv(body, "Dette (prêt d'urgence)", Data.money(float(em.debt)), UI.RED if em.debt > 0.0 else UI.CREAM)
+	_kv(body, "Valeur du casino", Data.money(g.casino_value()))
+	_kv(body, "Charges (dimanche)", "loyer %s + élec. %s" % [Data.money(g.monthly_loyer()), Data.money(g.monthly_elec())])
 	_kv(body, "Taxe sur le bénéfice", "12 % du mois positif")
 	if em.debt > 0.0:
 		_note(body, "Dette > 50 %% de la valeur (%d €) = faillite." % int(g.casino_value() * 0.5), UI.RED)
@@ -637,7 +637,7 @@ func _fin_build() -> void:
 	mr.add_child(ml)
 	for o in GameManager.mise_options():
 		var ov: float = float(o)
-		var mb := _btn(mr, "%d €" % int(ov), "red" if absf(GameManager.mise_min_set - ov) < 0.01 else "gold", 56, func():
+		var mb := _btn(mr, Data.money(float(ov)), "red" if absf(GameManager.mise_min_set - ov) < 0.01 else "gold", 56, func():
 			GameManager.mise_min_set = ov
 			GameManager.apply_machine_settings()
 			_fin_build())
@@ -659,7 +659,7 @@ func _fin_build() -> void:
 	_sec(body, "JOURNÉE EN COURS")
 	var gains: float = g.st["mises"] - g.st["gains"]
 	_kv(body, "Recettes", Data.money(gains), UI.GREEN if gains >= 0.0 else UI.RED)
-	_kv(body, "Charges / jour", Data.money((Data.g("charges.loyer_mois") + g.n_owned() * Data.g("machines.electricite_mois")) / Data.g("charges.jours_par_mois")))
+	_kv(body, "Charges / jour (provision)", Data.money((g.monthly_loyer() + g.monthly_elec()) / float(Data.g("charges.jours_par_mois"))))
 	_kv(body, "Pannes / incidents", "%d / %d" % [g.st["pannes"], g.st["incidents"]])
 	var perdus: int = g.st["perdus_trop_cher"] + g.st["perdus_file"] + g.st["perdus_plein"] + g.st["perdus_vidage"]
 	_kv(body, "Arrivés / servis / perdus", "%d / %d / %d" % [g.st["arrivees"], g.st["servis"], perdus])
@@ -731,7 +731,7 @@ func _fin_build() -> void:
 		var pl := UI.label("Plafond de retrait", 1, UI.DIM)
 		pl.custom_minimum_size.x = 190
 		pr.add_child(pl)
-		pr.add_child(UI.label("%d €" % int(g.atm_plafond()), 1, UI.CREAM))
+		pr.add_child(UI.label(Data.money(float(g.atm_plafond())), 1, UI.CREAM))
 		if GameManager.atm_level < 2:
 			var cost: int = Data.g("atm.prix_plafond")[GameManager.atm_level]
 			var nxt: int = Data.g("atm.plafonds")[GameManager.atm_level + 1]

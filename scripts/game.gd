@@ -2212,6 +2212,12 @@ func serve_front_bot() -> void:
 	serve_front()
 
 # ------------------------------------------------------------------ fin de journée
+func monthly_loyer() -> float:
+	return float(Data.g("charges.loyer_mois")) * float(GameManager.diff()["couts"]) * rent_mult()
+
+func monthly_elec() -> float:
+	return machines_elec() + atms.size() * float(Data.g("atm.electricite_mois")) + (float(Data.g("bar.electricite_mois")) if not bar.is_empty() else 0.0) + (float(Data.g("roue.electricite_mois")) if not wheel.is_empty() else 0.0) + (float(Data.g("blackjack.electricite_mois")) if not table.is_empty() else 0.0) + (float(Data.g("roulette.electricite_mois")) if not roul.is_empty() else 0.0) + (float(Data.g("poker.electricite_mois")) if not pok.is_empty() else 0.0) + (float(Data.g("derby.electricite_mois")) if derby != null else 0.0) + (float(Data.g("hotel.elec_mois")) if has_hotel() else 0.0) + (float(Data.g("cameras.elec_poste")) if has_poste() else 0.0) + cam_count() * float(Data.g("cameras.elec_camera")) + (float(Data.g("extension1.electricite_mois")) if GameManager.extension >= 1 else 0.0) + (float(Data.g("extension2.electricite_mois")) if GameManager.extension >= 2 else 0.0) + (float(Data.g("extension3.electricite_mois")) if GameManager.extension >= 3 else 0.0)
+
 func _end_day() -> void:
 	if phase == "bilan" or phase == "faillite":
 		return
@@ -2219,7 +2225,7 @@ func _end_day() -> void:
 	var cf: Dictionary = Data.g("charges")
 	var couts: float = GameManager.diff()["couts"]
 	var loyer: float = cf["loyer_mois"] * couts * rent_mult()
-	var elec: float = machines_elec() + atms.size() * float(Data.g("atm.electricite_mois")) + (float(Data.g("bar.electricite_mois")) if not bar.is_empty() else 0.0) + (float(Data.g("roue.electricite_mois")) if not wheel.is_empty() else 0.0) + (float(Data.g("blackjack.electricite_mois")) if not table.is_empty() else 0.0) + (float(Data.g("roulette.electricite_mois")) if not roul.is_empty() else 0.0) + (float(Data.g("poker.electricite_mois")) if not pok.is_empty() else 0.0) + (float(Data.g("derby.electricite_mois")) if derby != null else 0.0) + (float(Data.g("hotel.elec_mois")) if has_hotel() else 0.0) + (float(Data.g("cameras.elec_poste")) if has_poste() else 0.0) + cam_count() * float(Data.g("cameras.elec_camera")) + (float(Data.g("extension1.electricite_mois")) if GameManager.extension >= 1 else 0.0) + (float(Data.g("extension2.electricite_mois")) if GameManager.extension >= 2 else 0.0) + (float(Data.g("extension3.electricite_mois")) if GameManager.extension >= 3 else 0.0)
+	var elec: float = monthly_elec()
 	var prov: float = (loyer + elec) / cf["jours_par_mois"]          # provision journalière (indicateur et simu)
 	var brut: float = st["mises"] - st["gains"] + st["atm_frais"] + other_net()
 	var salaires: float = StaffManager.daily_salaries() * couts

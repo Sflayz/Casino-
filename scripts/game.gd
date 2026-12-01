@@ -61,6 +61,8 @@ var bot_repair := {}
 var counter_spr: Sprite2D
 var sign_letters: Array = []
 var flicker := 0.0
+var ob := Onboarding.new()
+var hint: Node2D
 
 func _ready() -> void:
 	if not GameManager.resume:
@@ -70,11 +72,37 @@ func _ready() -> void:
 	_build_table()
 	_build_world()
 	_start_day()
+	if not auto and day == 0 and not GameManager.skip_onboarding:
+		_setup_onboarding()
 	if not auto:
 		hud = load("res://scripts/hud.gd").new()
 		add_child(hud)
 		hud.setup(self)
 		msg("Le Taudis ouvre. 3 machines, une caisse, une serpillière : à toi de jouer.", UI.GOLD_L)
+
+func _setup_onboarding() -> void:
+	ob.active = true
+	for i in 3:
+		_spawn_puddle(true)
+	var m: Machine = machines[2]
+	m.set_state("broken")
+	m.broke_t = 0.0
+	hint = Hint.new()
+	hint.z_index = 300
+	world.add_child(hint)
+
+func hint_target() -> Variant:
+	if not ob.active or not GameManager.settings.get("rappels", true):
+		return null
+	if not ob.done(0) and not puddles.is_empty():
+		return center_of(puddles[0]["tile"]) + Vector2(0, -14)
+	if not ob.done(1):
+		for m in machines:
+			if m.owned and m.state == "broken":
+				return m.position + Vector2(0, -46)
+	if not ob.done(2) and not queue.is_empty():
+		return Vector2(COUNTER.x * 32 + 48, COUNTER.y * 32 - 8)
+	return null
 
 # ------------------------------------------------------------------ monde
 func _build_table() -> void:
@@ -279,6 +307,11 @@ func _process(delta: float) -> void:
 		return
 	_actions(delta)
 	_daylight()
+	if hint != null:
+		var ht = hint_target()
+		hint.visible = ht != null
+		if ht != null:
+			hint.position = ht
 	cam.position = player.position
 	if shake > 0.0:
 		shake = maxf(0.0, shake - delta * 14.0)
@@ -398,6 +431,8 @@ func serve_front() -> bool:
 	_lobby_wander(c)
 	UI.sfx("coin")
 	_popup(c.position + Vector2(0, -30), "+%d jetons" % int(c.budget), UI.GOLD_L)
+	if ob.active:
+		ob.caisse = true
 	return true
 
 func _lobby_wander(c: Client) -> void:
@@ -605,7 +640,7 @@ func remove_client(c: Client) -> void:
 	c.queue_free()
 
 # ------------------------------------------------------------------ flaques
-func _spawn_puddle() -> void:
+func _spawn_puddle(quiet := false) -> void:
 	if puddles.size() >= 8:
 		return
 	for tries in 20:
@@ -627,14 +662,19 @@ func _spawn_puddle() -> void:
 		s.z_index = -10
 		world.add_child(s)
 		puddles.append({"tile": c, "node": s})
-		msg("Une fuite au plafond : flaque à éponger.", UI.CYAN)
-		UI.sfx("ding", 0.7, -10.0)
+		if not quiet:
+			msg("Une fuite au plafond : flaque à éponger.", UI.CYAN)
+			UI.sfx("ding", 0.7, -10.0)
 		return
 
 func mop(p: Dictionary) -> void:
 	puddles.erase(p)
 	p["node"].queue_free()
 	UI.sfx("mop")
+	if ob.active:
+		ob.flaques += 1
+		if ob.done(0):
+			msg("Salle au sec. Plus qu'à relancer la machine en panne.", UI.GOLD_L)
 
 func _process_puddle_anim() -> void:
 	for p in puddles:
@@ -675,11 +715,15 @@ func buy_machine(m: Machine) -> void:
 	solid[m.tile] = true
 	_rebuild_astar()
 	m.refresh()
+	ob.amelioration = true
 	UI.sfx("buy")
 	msg("Machine %d installée (-%d €)." % [m.idx + 1, int(price)], UI.GOLD_L)
 
 func repair_machine(m: Machine) -> void:
 	m.set_state("idle")
+	if ob.active and not ob.repare:
+		ob.repare = true
+		fx("sparks", m.position + Vector2(0, -26), 10)
 	UI.sfx("repair")
 	msg("Machine %d remise en service." % (m.idx + 1), UI.GREEN)
 
@@ -715,6 +759,7 @@ func _end_day() -> void:
 	last_bilan = {"jour": JOURS_LONG[day % 7], "num": day + 1, "brut": brut, "charges": charges, "taxe": taxe,
 		"net": base - taxe, "net_avant_taxe": base, "caisse": money, "rating": avg, "st": st.duplicate()}
 	phase = "bilan"
+	ob.jour_fini = true
 	UI.sfx("newday", 1.0, -8.0)
 	if money < 0.0:
 		phase = "faillite"

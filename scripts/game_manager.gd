@@ -3,7 +3,8 @@ extends Node
 var difficulty := "standard"
 var chapter := 1
 var resume := false
-var settings := {"vol_master": 0.8, "vol_music": 0.7, "vol_sfx": 0.9, "slow_on_minigame": true}
+var skip_onboarding := false
+var settings := {"vol_master": 0.8, "vol_music": 0.7, "vol_sfx": 0.9, "slow_on_minigame": true, "rappels": true}
 const DIFFS := {
 	"detendu": {"capital": 8000.0, "file": 1.5, "pannes": 0.75, "frust": 0.75, "couts": 1.0},
 	"standard": {"capital": 5000.0, "file": 1.0, "pannes": 1.0, "frust": 1.0, "couts": 1.0},

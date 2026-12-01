@@ -25,6 +25,9 @@ var repair_w := 300.0
 var bilan_ui: Control
 var money_shown := 5000.0
 var card: Control
+var ob_box: Control
+var ob_rows: Array = []
+var ob_hint: Label
 var force_client = null
 var card_l: Label
 var card_bar: PxBar
@@ -103,12 +106,34 @@ func setup(game) -> void:
 	add_child(stat_l)
 	# --- panneau droit : journée
 	add_child(UI.panel(Rect2(744, 48, 208, 384), "ui_panel", 8))
+	ob_box = Control.new()
+	add_child(ob_box)
+	var t4 := UI.label("OBJECTIFS", 2, UI.GOLD)
+	t4.position = Vector2(760, 60)
+	ob_box.add_child(t4)
+	for i in 4:
+		var d := ColorRect.new()
+		d.size = Vector2(9, 9)
+		d.position = Vector2(760, 88 + i * 18)
+		d.color = Color("3a2a34")
+		ob_box.add_child(d)
+		var l := UI.label("", 1, UI.CREAM)
+		l.position = Vector2(776, 87 + i * 18)
+		ob_box.add_child(l)
+		ob_rows.append({"box": d, "l": l})
+	ob_hint = UI.label("Rappels : oui", 1, UI.CYAN)
+	ob_hint.position = Vector2(760, 166)
+	ob_hint.mouse_filter = Control.MOUSE_FILTER_STOP
+	ob_hint.gui_input.connect(func(e):
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			GameManager.settings["rappels"] = not GameManager.settings.get("rappels", true))
+	ob_box.add_child(ob_hint)
 	var t3 := UI.label("JOURNÉE", 2, UI.GOLD)
-	t3.position = Vector2(760, 60)
+	t3.position = Vector2(760, 196)
 	add_child(t3)
 	var jl := UI.label("", 1, UI.CREAM)
 	jl.name = "journee"
-	jl.position = Vector2(760, 88)
+	jl.position = Vector2(760, 220)
 	add_child(jl)
 	# --- bas : journal + aide
 	add_child(UI.panel(Rect2(8, 438, 944, 94), "ui_panel", 8))
@@ -167,10 +192,30 @@ func _process(delta: float) -> void:
 		var e: Dictionary = g.log_lines[i]
 		lines += "%s  %s\n" % [e["t"], e["txt"]]
 	log_l.text = lines
+	_update_ob(delta)
 	_update_prompt()
 	_update_card()
 	if repair_ui != null:
 		_update_repair(delta)
+
+func _update_ob(delta: float) -> void:
+	var ob: Onboarding = g.ob
+	ob_box.visible = ob.active
+	if not ob.active:
+		return
+	for i in 4:
+		var d: bool = ob.done(i)
+		ob_rows[i]["box"].color = UI.GREEN if d else Color("3a2a34")
+		ob_rows[i]["l"].text = ob.label(i)
+		ob_rows[i]["l"].add_theme_color_override("font_color", UI.DIM if d else UI.CREAM)
+	ob_hint.text = "[clic] Rappels : " + ("oui" if GameManager.settings.get("rappels", true) else "non")
+	if ob.all_done():
+		if ob.done_t < 0.0:
+			ob.done_t = 0.0
+			g.msg("Checklist terminée : le Taudis est à toi.", UI.GOLD_L)
+		ob.done_t += delta
+		if ob.done_t > 8.0:
+			ob.active = false
 
 func _update_machines() -> void:
 	for i in 6:

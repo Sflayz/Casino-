@@ -474,7 +474,12 @@
     "palier1": {
       "machines": 4,
       "note": 1.0
-    }
+    },
+    "palier2": {
+      "machines": 10,
+      "note": 2.0
+    },
+    "_note2": "GDD s11 (Petit Club -> 2 etoiles) : moquette, 10 slots, 1 Blackjack, Roue, 1 vigile, Bar, mises min. Seuil de note 2,0 = HYPOTHESE."
   },
   "evenements": {
     "_note": "HYPOTHESE (I11) : 1 evenement tous les 3-5 jours.",
@@ -688,5 +693,9 @@
         "Panneaux néon"
       ]
     }
+  },
+  "vigile": {
+    "_note": "HYPOTHESE : salaire 95 EUR/j ; un vigile en poste maitrise l'incident (machine non cassee, voisins non perturbes, pas de tremblement).",
+    "sal": 95
   }
 }

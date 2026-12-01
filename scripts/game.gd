@@ -1219,8 +1219,24 @@ func breakdown(c: Client, m: Machine) -> void:
 	fx("smoke", m.position + Vector2(0, -36), 6)
 	msg("Panne ! La machine %d crache des étincelles." % (m.idx + 1), UI.RED)
 
+func vigile_present() -> bool:
+	for s in staff_nodes.values():
+		if is_instance_valid(s) and s.e["role"] == "vigile" and s.state == "idle" and not StaffManager.exhausted(s.e):
+			return true
+	return false
+
 func incident(c: Client) -> void:
 	st["incidents"] += 1
+	if vigile_present():
+		c.incident = true
+		st["incidents_vigile"] = int(st.get("incidents_vigile", 0)) + 1
+		var mm: Machine = c.machine
+		mm.occupant = null
+		mm.set_state("idle")
+		UI.sfx("angry", 1.0, -10.0)
+		msg("Le vigile maîtrise un client à bout : pas de casse.", UI.GOLD_L)
+		depart(c, "incident")
+		return
 	c.incident = true
 	var m: Machine = c.machine
 	m.occupant = null

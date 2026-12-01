@@ -35,6 +35,9 @@ func _ready() -> void:
 	if "--test-ext" in args:
 		_test_ext()
 		return
+	if "--test-vigile" in args:
+		_test_vigile()
+		return
 	if "--test-models" in args:
 		_test_models()
 		return
@@ -1061,4 +1064,40 @@ func _test_models() -> void:
 	var r2: bool = av.size() == 3 and av1.size() == 7
 	print("TEST modèle posé=%s paliers dispo T0=%d T1=%d -> %s" % [r1, av.size(), av1.size(), "OK" if r2 else "ECHEC"])
 	print("FIN TEST MODELS : %s" % ("OK" if ok and r1 and r2 else "ECHEC"))
+	get_tree().quit()
+
+
+func _test_vigile() -> void:
+	GameManager.new_game("standard")
+	GameManager.tier = 1
+	var g := Game.new()
+	g.speed = 0
+	add_child(g)
+	g.open_doors()
+	g.arrivals.clear()
+	var r0: bool = not g.vigile_present()
+	var emp := {"id": 98, "nom": "Test", "role": "vigile", "niveau": 1, "trait": "rapide", "shift": "jour", "energie": 100.0, "absent": 0}
+	StaffManager.roster.append(emp)
+	g._sync_staff()
+	for k in 30:
+		await get_tree().process_frame
+	var c := Client.new()
+	g.ents.add_child(c)
+	c.setup(g, "mauvais_perdant", 1.0, 200.0, 0.03)
+	g.clients.append(c)
+	var m: Machine = g.machines[0]
+	c.machine = m
+	m.occupant = c
+	m.set_state("active")
+	c.state = Client.S.PLAY
+	c.started = true
+	var r1: bool = g.vigile_present()
+	g.incident(c)
+	var r2: bool = m.state != "broken" and int(g.st.get("incidents_vigile", 0)) == 1
+	# palier 2 : conditions
+	var n0: int = Roadmap.reqs(g).size()
+	GameManager.tier = 1
+	var r3: bool = Roadmap.reqs(g).size() == 7 and not Roadmap.can_advance(g)
+	print("TEST vigile : absent=%s présent=%s machine non cassée=%s palier 2 conditions=%s" % [r0, r1, r2, r3])
+	print("FIN TEST VIGILE : %s" % ("OK" if r0 and r1 and r2 and r3 else "ECHEC"))
 	get_tree().quit()

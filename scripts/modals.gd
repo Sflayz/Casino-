@@ -373,8 +373,8 @@ func _roadmap_build() -> void:
 			_note(body, "Conditions à définir avec le contenu du jalon suivant.")
 		for r in rq:
 			_kv(body, "OK" if r["ok"] else "à faire", r["txt"], UI.GREEN if r["ok"] else UI.CREAM, 60)
-		if t == 0:
-			var go := _btn(body, "Passer au Petit Club", "gold", 220, func():
+		if t <= 1:
+			var go := _btn(body, "Passer au %s" % GameManager.TIER_NAMES[t + 1], "gold", 220, func():
 				Roadmap.advance(g)
 				_roadmap_build())
 			go.disabled = not Roadmap.can_advance(g)

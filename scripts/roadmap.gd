@@ -15,10 +15,24 @@ static func reqs(g) -> Array:
 				cais = true
 		out.append({"txt": "1 caissier embauché", "ok": cais})
 		out.append({"txt": "Note de %.1f ★ ou plus" % nt, "ok": PrestigeManager.rating() >= nt})
+	elif GameManager.tier == 1:
+		var n2: int = int(Data.g("progression.palier2.machines"))
+		var nt2: float = float(Data.g("progression.palier2.note"))
+		var vig := false
+		for e in StaffManager.roster:
+			if e["role"] == "vigile":
+				vig = true
+		out.append({"txt": "Sol : moquette ou mieux (Étapes F4)", "ok": GameManager.sol >= 1})
+		out.append({"txt": "%d machines en service" % n2, "ok": g.n_owned() >= n2})
+		out.append({"txt": "Bar installé", "ok": not g.bar.is_empty()})
+		out.append({"txt": "Roue installée", "ok": not g.wheel.is_empty()})
+		out.append({"txt": "Table de Blackjack installée", "ok": not g.table.is_empty()})
+		out.append({"txt": "1 vigile embauché", "ok": vig})
+		out.append({"txt": "Note de %.1f ★ ou plus" % nt2, "ok": PrestigeManager.rating() >= nt2})
 	return out
 
 static func can_advance(g) -> bool:
-	if GameManager.tier >= 1:
+	if GameManager.tier >= 2:
 		return false
 	for r in reqs(g):
 		if not r["ok"]:
@@ -36,6 +50,9 @@ static func unlocks(tier: int) -> Array:
 static func advance(g) -> void:
 	if not can_advance(g):
 		return
-	GameManager.tier = 1
+	GameManager.tier += 1
 	UI.sfx("jackpot", 1.0, -6.0)
-	g.msg("Palier 1 : Petit Club ! Le distributeur de billets est débloqué (Tab pour construire).", UI.GOLD_L)
+	if GameManager.tier == 1:
+		g.msg("Palier 1 : Petit Club ! Le distributeur de billets est débloqué (Tab pour construire).", UI.GOLD_L)
+	else:
+		g.msg("Palier 2 : Établissement ! Plus de clients ; Extension 2, Poker, Roulette et caméras arrivent.", UI.GOLD_L)

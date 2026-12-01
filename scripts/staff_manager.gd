@@ -6,6 +6,7 @@ const ROLES := {
 	"technicien": {"nom": "Technicien", "sal": 100, "look": "technicien"},
 	"barman": {"nom": "Barman", "sal": 90, "look": "barman"},
 	"croupier": {"nom": "Croupier", "sal": 110, "look": "croupier"},
+	"vigile": {"nom": "Vigile", "sal": 95, "look": "vigile"},
 }
 const NIV_SAL := [1.0, 1.2, 1.5]
 const NIV_VIT := [1.0, 1.2, 1.4]
@@ -51,6 +52,7 @@ func gen_pool() -> void:
 	if GameManager.tier < 1:
 		roles.erase("barman")
 		roles.erase("croupier")
+		roles.erase("vigile")
 	var n := Data.rng.randi_range(3, 5)
 	var have_roles := {}
 	for i in n:

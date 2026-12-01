@@ -394,5 +394,15 @@
     "casse_proba": 0.04,
     "soulagement_frust": 8,
     "verres_max": 4
+  },
+  "salissure": {
+    "_note": "GDD v19 s7 : 5 %/h par client, -40 % dans 4 tuiles d'une poubelle. Poubelle fixe en (14,2).",
+    "proba_par_heure": 0.05,
+    "reduction_poubelle": 0.4,
+    "rayon_poubelle": 4,
+    "poubelle": [
+      14,
+      2
+    ]
   }
 }

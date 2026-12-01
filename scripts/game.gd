@@ -761,6 +761,7 @@ func step(dm: float) -> void:
 		while arr_i < arrivals.size() and arrivals[arr_i] <= t:
 			_spawn_client()
 			arr_i += 1
+		_litter_tick(dm)
 		leak_t -= dm
 		if leak_t <= 0.0:
 			leak_t = Data.rng.randf_range(100, 180) * leak_mult()
@@ -1076,11 +1077,29 @@ func remove_client(c: Client) -> void:
 	c.queue_free()
 
 # ------------------------------------------------------------------ flaques
-func _spawn_puddle(quiet := false) -> void:
+# Salissure (I4) : chaque client présent en salle a 5 %/h de laisser un déchet (-40 % près de la poubelle).
+func _litter_tick(dm: float) -> void:
+	var sal: Dictionary = Data.g("salissure")
+	var bin := Vector2(float(sal["poubelle"][0]), float(sal["poubelle"][1]))
+	for c in clients:
+		if not is_instance_valid(c) or c.state == Client.S.ENTER or c.state == Client.S.LEAVE or c.state == Client.S.REFUSED:
+			continue
+		var p: float = float(sal["proba_par_heure"]) / 60.0 * dm
+		var tc := tile_of(c.position)
+		if Vector2(tc).distance_to(bin) <= float(sal["rayon_poubelle"]):
+			p *= 1.0 - float(sal["reduction_poubelle"])
+		if Data.rng.randf() < p:
+			_spawn_puddle(true, tc, "dechet")
+			st["dechets"] += 1
+
+func _spawn_puddle(quiet := false, at := Vector2i(-1, -1), kind := "flaque") -> void:
 	if puddles.size() >= 8:
 		return
 	for tries in 20:
 		var c := Vector2i(Data.rng.randi_range(2, 13), Data.rng.randi_range(4, 9))
+		if at.x >= 0:
+			c = at if tries == 0 else at + Vector2i(Data.rng.randi_range(-1, 1), Data.rng.randi_range(-1, 1))
+			c = Vector2i(clampi(c.x, 2, 13), clampi(c.y, 4, 9))
 		if solid.has(c) or c.y == 9 and c.x >= 11:
 			continue
 		var busy := false
@@ -1090,14 +1109,14 @@ func _spawn_puddle(quiet := false) -> void:
 		if busy:
 			continue
 		var s := Sprite2D.new()
-		s.texture = UI.tex("puddle")
+		s.texture = UI.tex("litter" if kind == "dechet" else "puddle")
 		s.hframes = 2
 		s.centered = false
 		s.offset = Vector2(-16, -16)
 		s.position = center_of(c)
 		s.z_index = -10
 		world.add_child(s)
-		puddles.append({"tile": c, "node": s})
+		puddles.append({"tile": c, "node": s, "kind": kind})
 		if not quiet:
 			msg("Une fuite au plafond : flaque à éponger.", UI.CYAN)
 			UI.sfx("ding", 0.7, -10.0)

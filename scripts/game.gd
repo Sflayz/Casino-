@@ -1868,9 +1868,9 @@ func expand_room(quiet := false) -> void:
 				solid[Vector2i(x, y)] = true
 	room_view.cols = cols
 	room_view.queue_redraw()
-	sign_board.position.x += 128.0          # l'enseigne se recentre sur la salle élargie
+	sign_board.position.x += 144.0          # l'enseigne se recentre sur la salle élargie
 	for sl2 in sign_letters:
-		sl2["s"].position.x += 128.0
+		sl2["s"].position.x += 144.0
 	var base := machines.size()
 	for i in (ex["slots_supplementaires"] as Array).size():
 		var m := Machine.new()
@@ -1952,6 +1952,9 @@ func expand_room3(quiet := false) -> void:
 		solid.erase(Vector2i(x, old_rows - 1))
 	cols = int(ex["cols"])
 	rows = int(ex["rows"])
+	sign_board.position.x += float(cols - old_cols) * 16.0          # enseigne recentrée sur la salle élargie
+	for sl3 in sign_letters:
+		sl3["s"].position.x += float(cols - old_cols) * 16.0
 	for y in rows:
 		for x in cols:
 			if y == rows - 1 or x == 0 or x == cols - 1:

@@ -164,38 +164,38 @@ func setup(game) -> void:
 	build_panel = Control.new()
 	build_panel.visible = false
 	add_child(build_panel)
-	build_panel.add_child(UI.panel(Rect2(744, 48, 208, 432), "ui_panel", 8))
+	build_panel.add_child(UI.panel(Rect2(744, 48, 208, 436), "ui_panel", 8))
 	var bt := UI.label("CONSTRUIRE", 2, UI.GOLD)
-	bt.position = Vector2(760, 60)
+	bt.position = Vector2(760, 54)
 	build_panel.add_child(bt)
-	var entries := [["machine", "Machine Rouillée", "350 €"], ["pause", "Salle de Pause", "1 200 €"], ["atm", "Distributeur", "1 200 €"], ["bar", "Bar", "3 000 €"], ["wheel", "Roue", "2 500 €"], ["table", "Blackjack", "3 500 €"], ["roul", "Roulette", "7 500 €"], ["pok", "Poker", "5 000 €"], ["derby", "Derby Rétro", "8 500 €"], ["bin", "Poubelle", "120 €"], ["plante", "Plante +5 pts", "150 €"], ["statue", "Statue +15 pts", "600 €"], ["poste", "Poste surveillance", "1 500 €"], ["camera", "Caméra (rayon 6)", "600 €"], ["hotel", "Hôtel (mur gauche)", "10 000 €"]]
-	var by := 92
+	var entries := [["machine", "Machine Rouillée", "350 €"], ["pause", "Salle de Pause", "1 200 €"], ["atm", "Distributeur", "1 200 €"], ["bar", "Bar", "3 000 €"], ["wheel", "Roue", "2 500 €"], ["table", "Blackjack", "3 500 €"], ["roul", "Roulette", "7 500 €"], ["pok", "Poker", "5 000 €"], ["derby", "Derby Rétro", "8 500 €"], ["bin", "Poubelle", "120 €"], ["plante", "Plante +5 pts", "150 €"], ["statue", "Statue +15 pts", "600 €"], ["poste", "Poste vidéo", "1 500 €"], ["camera", "Caméra (rayon 6)", "600 €"], ["hotel", "Hôtel (mur gauche)", "10 000 €"]]
+	var by := 82
 	for en in entries:
-		var b := UI.small_button("%s  %s" % [en[1], en[2]], "gold", Vector2(176, 24))
+		var b := UI.small_button("%s  %s" % [en[1], en[2]], "gold", Vector2(176, 20))
 		b.position = Vector2(760, by)
 		var key: String = en[0]
 		b.pressed.connect(func(): g.builder.set_tool("place", key))
 		build_panel.add_child(b)
 		build_btns[key] = b
-		by += 28
-	model_btn = UI.small_button("Modèle ▸", "gold", Vector2(176, 24))
+		by += 22
+	model_btn = UI.small_button("Modèle ▸", "gold", Vector2(176, 20))
 	model_btn.position = Vector2(760, by)
 	model_btn.pressed.connect(_cycle_model)
 	build_panel.add_child(model_btn)
-	by += 28
-	var bmove := UI.small_button("Déplacer (gratuit)", "gold", Vector2(176, 26))
-	bmove.position = Vector2(760, by + 4)
+	by += 22
+	var bmove := UI.small_button("Déplacer", "gold", Vector2(86, 22))
+	bmove.position = Vector2(760, by)
 	bmove.pressed.connect(func(): g.builder.set_tool("move"))
 	build_panel.add_child(bmove)
-	var bsell := UI.small_button("Revendre (50 %)", "red", Vector2(176, 26))
-	bsell.position = Vector2(760, by + 34)
+	var bsell := UI.small_button("Revendre", "red", Vector2(86, 22))
+	bsell.position = Vector2(850, by)
 	bsell.pressed.connect(func(): g.builder.set_tool("sell"))
 	build_panel.add_child(bsell)
 	build_tip = UI.label("", 1, UI.CREAM)
-	build_tip.position = Vector2(760, by + 68)
+	build_tip.position = Vector2(10, 56)
 	build_panel.add_child(build_tip)
-	var bdone := UI.small_button("Terminer (Tab)", "gold", Vector2(176, 28))
-	bdone.position = Vector2(760, 452)
+	var bdone := UI.small_button("Terminer (Tab)", "gold", Vector2(176, 22))
+	bdone.position = Vector2(760, 456)
 	bdone.pressed.connect(func(): g.builder.toggle())
 	build_panel.add_child(bdone)
 	# --- fiche machine (clic sur une machine), à gauche

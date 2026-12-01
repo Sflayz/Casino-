@@ -350,5 +350,14 @@
       "machines": 4,
       "note": 1.0
     }
+  },
+  "evenements": {
+    "_note": "HYPOTHESE (I11) : 1 evenement tous les 3-5 jours.",
+    "jour_min": 2,
+    "espacement_min": 3,
+    "proba_par_jour": 0.4,
+    "coupure_min": 25,
+    "bus_clients": 14,
+    "fuite_flaques": 4
   }
 }

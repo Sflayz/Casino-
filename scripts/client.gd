@@ -213,6 +213,9 @@ func _play(dm: float) -> void:
 	if frust >= 100.0:
 		g.incident(self)
 		return
+	if g.blackout_t > 0.0:
+		bump(0.3 * dm * k)
+		return
 	if budget < mise_min:
 		if not g.try_atm(self):
 			g.depart(self, "ruine")

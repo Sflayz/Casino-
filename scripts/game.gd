@@ -493,6 +493,47 @@ func _start_day() -> void:
 	EconomyManager.new_day_stats()
 	_gen_arrivals()
 	leak_t = Data.rng.randf_range(100, 180) * leak_mult()
+	_roll_event()
+
+# Événements aléatoires (I11) : au plus un tous les 3-5 jours, annoncé au moment où il survient.
+var event_today := ""
+var event_t := 0.0
+var blackout_t := 0.0
+var days_since_event := 3
+
+func _roll_event() -> void:
+	event_today = ""
+	blackout_t = 0.0
+	days_since_event += 1
+	var ev: Dictionary = Data.g("evenements")
+	if day < int(ev["jour_min"]) or days_since_event < int(ev["espacement_min"]):
+		return
+	if Data.rng.randf() > float(ev["proba_par_jour"]):
+		return
+	var kinds: Array = ["coupure", "bus", "fuite"]
+	event_today = kinds[Data.rng.randi() % kinds.size()]
+	event_t = Data.rng.randf_range(90.0, 360.0)
+	days_since_event = 0
+	if event_today == "bus":
+		for i in int(ev["bus_clients"]):
+			arrivals.append(event_t + Data.rng.randf_range(0.0, 50.0))
+		arrivals.sort()
+
+func _fire_event() -> void:
+	var ev: Dictionary = Data.g("evenements")
+	match event_today:
+		"coupure":
+			blackout_t = float(ev["coupure_min"])
+			msg("Coupure de courant ! Les machines s'arrêtent, les clients s'impatientent.", UI.RED)
+			UI.sfx("error", 0.8, -6.0)
+		"bus":
+			msg("Un bus de touristes se gare devant le casino !", UI.GOLD_L)
+			UI.sfx("door", 1.0, -8.0)
+		"fuite":
+			msg("Grosse fuite au plafond : le sol est trempé !", UI.CYAN)
+			for i in int(ev["fuite_flaques"]):
+				_spawn_puddle()
+	event_today += "!"
 
 func leak_mult() -> float:
 	return float(Data.g("renovation.fuite_x")) if GameManager.renovated else 1.0
@@ -588,6 +629,12 @@ func step(dm: float) -> void:
 	t += dm
 	var ferm: float = Data.g("horaire.fermeture_portes_min")
 	var vid: float = Data.g("horaire.vidage_force_min")
+	if blackout_t > 0.0:
+		blackout_t -= dm
+		if blackout_t <= 0.0:
+			msg("Le courant est revenu.", UI.GREEN)
+	if event_today != "" and not event_today.ends_with("!") and t >= event_t:
+		_fire_event()
 	if t < ferm:
 		while arr_i < arrivals.size() and arrivals[arr_i] <= t:
 			_spawn_client()
@@ -717,6 +764,8 @@ func _daylight() -> void:
 		if m >= a[0] and m <= b[0]:
 			col = (a[1] as Color).lerp(b[1], (m - a[0]) / (b[0] - a[0]))
 			break
+	if blackout_t > 0.0:
+		col = col * 0.32
 	cm.color = col
 	var sun := clampf((col.r - 0.5) / 0.3, 0.0, 1.0)
 	door_light.modulate.a = sun * 0.55

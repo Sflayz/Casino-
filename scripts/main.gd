@@ -17,6 +17,9 @@ func _ready() -> void:
 	if "--test-road" in args:
 		_test_road()
 		return
+	if "--test-event" in args:
+		_test_event()
+		return
 	if "--test-save" in args:
 		_test_save()
 		return
@@ -634,4 +637,46 @@ func _test_road() -> void:
 	GameManager.rtp_adj = 0.0
 	GameManager.apply_machine_settings()
 	print("FIN TEST FEUILLE DE ROUTE : %s" % ("OK" if ok else "ECHEC"))
+	get_tree().quit()
+
+
+func _test_event() -> void:
+	var ok := true
+	GameManager.new_game("standard")
+	var g := Game.new()
+	g.speed = 0
+	add_child(g)
+	g.open_doors()
+	g.arrivals.clear()
+	g.day = 6
+	g.days_since_event = 9
+	Data.P["evenements"]["proba_par_jour"] = 1.0
+	g._roll_event()
+	var r0: bool = g.event_today != "" and g.days_since_event == 0
+	print("TEST événement tiré : %s -> %s" % [g.event_today, "OK" if r0 else "ECHEC"])
+	ok = ok and r0
+	g.days_since_event = 0
+	g._roll_event()
+	var r1: bool = g.event_today == ""
+	print("TEST espacement 3 jours : aucun événement le lendemain -> %s" % ("OK" if r1 else "ECHEC"))
+	ok = ok and r1
+	# coupure
+	g.event_today = "coupure"
+	g.event_t = 1.0
+	g.t = 0.0
+	g.step(2.0)
+	var r2: bool = g.blackout_t > 20.0
+	g.step(30.0)
+	var r3: bool = g.blackout_t <= 0.0
+	print("TEST coupure : démarre=%s, finie=%s -> %s" % [r2, r3, "OK" if r2 and r3 else "ECHEC"])
+	ok = ok and r2 and r3
+	# fuite
+	g.event_today = "fuite"
+	g.event_t = g.t + 1.0
+	var n0: int = g.puddles.size()
+	g.step(2.0)
+	var r4: bool = g.puddles.size() >= n0 + 3
+	print("TEST grosse fuite : flaques %d -> %d -> %s" % [n0, g.puddles.size(), "OK" if r4 else "ECHEC"])
+	ok = ok and r4
+	print("FIN TEST EVENEMENTS : %s" % ("OK" if ok else "ECHEC"))
 	get_tree().quit()

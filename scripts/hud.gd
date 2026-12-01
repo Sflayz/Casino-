@@ -213,15 +213,18 @@ func setup(game) -> void:
 	add_child(toast_box)
 	toast_seen = g.log_total
 	# --- dock d'actions (bas, centré, flottant)
-	var dw := 650
+	var dw := 860
 	var dx := (960 - dw) / 2
 	add_child(UI.panel(Rect2(dx, 494, dw, 40), "ui_panel_slim", 8))
-	var tools := [["Équipe", "F2", 74], ["Finances", "F3", 86], ["Bâtir", "Tab", 74], ["Roue", "", 50], ["Aide", "F1", 62], ["Journal", "", 62]]
+	var tools := [["Équipe", "F2", 92, 0], ["Finances", "F3", 104, 1], ["Bâtir", "Tab", 92, 2], ["Étapes", "F4", 88, 3], ["Roue", "", 68, 4], ["Aide", "F1", 80, 5], ["Journal", "", 80, 6]]
 	var tx := dx + 12
 	for tl in tools:
 		var nm: String = tl[0]
 		var lab: String = nm if tl[1] == "" else "%s %s" % [nm, tl[1]]
 		var tb := UI.small_button(lab, "gold", Vector2(tl[2], 26))
+		tb.icon = UI.dock_icon(tl[3])
+		tb.expand_icon = false
+		tb.add_theme_constant_override("icon_max_width", 16)
 		tb.position = Vector2(tx, 501)
 		tb.pressed.connect(func(): tool_pressed(nm))
 		if nm == "Roue":
@@ -261,7 +264,7 @@ func _process(delta: float) -> void:
 	var avg := PrestigeManager.rating()
 	stars.set_value(avg)
 	rating_l.text = "%.1f  Note" % avg
-	month_l.text = "%s · semaine %d" % [TimeManager.month_name(), TimeManager.week() % 4 + 1] if false else "%s · an %d" % [TimeManager.month_name(), TimeManager.year()]
+	month_l.text = "%s · %s · an %d" % [GameManager.TIER_NAMES[GameManager.tier], TimeManager.month_name(), TimeManager.year()]
 	var fonds: float = 1500.0
 	fonds_l.text = Data.money(fonds)
 	var ratio := clampf(g.money / (fonds * 3.0), 0.0, 1.0)
@@ -472,6 +475,7 @@ func tool_pressed(nm: String) -> void:
 		"Finances": modals.open_finances()
 		"Bâtir": g.builder.toggle()
 		"Journal": modals.open_log()
+		"Étapes": modals.open_roadmap()
 
 # ------------------------------------------------------------------ mini-jeux
 func open_repair(m) -> void:
@@ -603,6 +607,7 @@ func _input(e: InputEvent) -> void:
 			KEY_F1: modals.open_help()
 			KEY_F2: modals.open_staff()
 			KEY_F3: tool_pressed("Finances")
+			KEY_F4: modals.open_roadmap()
 			KEY_ESCAPE:
 				if not (g.builder != null and g.builder.active):
 					modals.open_menu()

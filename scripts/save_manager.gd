@@ -57,6 +57,7 @@ func save(slot: String, g, next_day := false) -> bool:
 			"diff": GameManager.difficulty, "chapitre": GameManager.chapter},
 		"difficulty": GameManager.difficulty,
 		"tier": GameManager.tier,
+		"renovated": GameManager.renovated,
 		"day": day,
 		"economy": {"money": em.money, "debt": em.debt, "negative_days": em.negative_days, "month": em.month, "history": em.history},
 		"prestige": {"reviews": PrestigeManager.reviews, "points": PrestigeManager.points},
@@ -96,6 +97,7 @@ func load_slot(slot: String) -> bool:
 	GameManager.tier = int(d.get("tier", 0))
 	GameManager.new_game(GameManager.difficulty)
 	GameManager.tier = int(d.get("tier", 0))
+	GameManager.renovated = bool(d.get("renovated", false))
 	GameManager.atm_fee = float(d.get("atm_fee", 0.02))
 	GameManager.atm_level = int(d.get("atm_level", 0))
 	var e: Dictionary = d["economy"]

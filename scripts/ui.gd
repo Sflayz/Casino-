@@ -187,6 +187,7 @@ func _build_theme() -> void:
 		theme.set_color("font_disabled_color", t, Color("5a4a50"))
 		theme.set_color("font_hover_pressed_color", t, c)
 		theme.set_color("icon_normal_color", t, Color.WHITE)
+		theme.set_color("icon_disabled_color", t, Color(1, 1, 1, 0.35))
 
 func _flat(bg: Color, border: Color = Color(0, 0, 0, 0), bw: int = 0, mx: int = 3, my: int = 3) -> StyleBoxFlat:
 	var f := StyleBoxFlat.new()
@@ -258,6 +259,12 @@ func button(text: String, kind: String = "gold", size: Vector2 = Vector2(0, 36))
 func icon_tex(i: int) -> AtlasTexture:
 	var a := AtlasTexture.new()
 	a.atlas = tex("ui_icons")
+	a.region = Rect2(i * 16, 0, 16, 16)
+	return a
+
+func dock_icon(i: int) -> AtlasTexture:
+	var a := AtlasTexture.new()
+	a.atlas = tex("dock_icons")
 	a.region = Rect2(i * 16, 0, 16, 16)
 	return a
 

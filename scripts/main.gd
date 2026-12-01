@@ -14,6 +14,9 @@ func _ready() -> void:
 	if "--test-atm" in args:
 		_test_atm()
 		return
+	if "--test-road" in args:
+		_test_road()
+		return
 	if "--test-save" in args:
 		_test_save()
 		return
@@ -174,6 +177,8 @@ func _shot(args: PackedStringArray) -> void:
 				var kind := a.substr(8)
 				if kind == "finances":
 					g.hud.modals.open_finances()
+				elif kind == "roadmap":
+					g.hud.modals.open_roadmap()
 				elif kind == "staff":
 					g.hud.modals.open_staff()
 				elif kind == "log":
@@ -575,4 +580,44 @@ func _test_atm() -> void:
 	ok = ok and t8
 	DirAccess.remove_absolute(SaveManager.path("3"))
 	print("FIN TEST ATM : %s" % ("OK" if ok else "ECHEC"))
+	get_tree().quit()
+
+
+func _test_road() -> void:
+	var ok := true
+	GameManager.new_game("standard")
+	var g := Game.new()
+	g.speed = 0
+	add_child(g)
+	var r0: bool = not Roadmap.can_advance(g) and Roadmap.reqs(g).size() == 4
+	print("TEST feuille de route : palier 1 refusé au départ -> %s" % ("OK" if r0 else "ECHEC"))
+	ok = ok and r0
+	# remplir les conditions une par une
+	GameManager.renovated = true
+	g.apply_renovation()
+	g.machines[3].owned = true
+	var cais: Dictionary = {}
+	for c in StaffManager.pool:
+		if StaffManager.ROLES[c["role"]]["nom"] == "Caissier":
+			cais = c
+	if cais.is_empty():
+		cais = StaffManager.pool[0].duplicate()
+		cais["role"] = StaffManager.ROLES.keys()[0]
+		for k in StaffManager.ROLES:
+			if StaffManager.ROLES[k]["nom"] == "Caissier":
+				cais["role"] = k
+	StaffManager.hire(cais)
+	for i in 10:
+		PrestigeManager.add_review(4.0, 4.0, 4.0, 4.0)
+	var r1: bool = Roadmap.can_advance(g)
+	print("TEST conditions réunies (rénové, 4 machines, caissier, note %.1f) -> %s" % [PrestigeManager.rating(), "OK" if r1 else "ECHEC"])
+	ok = ok and r1
+	Roadmap.advance(g)
+	var r2: bool = GameManager.tier == 1 and g.atm_limit() == 1
+	print("TEST passage palier 1 : tier=%d limite ATM=%d -> %s" % [GameManager.tier, g.atm_limit(), "OK" if r2 else "ECHEC"])
+	ok = ok and r2
+	var r3: bool = g.leak_mult() == 2.0
+	print("TEST rénovation : fuites x%.1f -> %s" % [g.leak_mult(), "OK" if r3 else "ECHEC"])
+	ok = ok and r3
+	print("FIN TEST FEUILLE DE ROUTE : %s" % ("OK" if ok else "ECHEC"))
 	get_tree().quit()

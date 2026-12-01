@@ -167,7 +167,7 @@ func open_help() -> void:
 	_sec(body, "TEMPS ET VUE")
 	_note(body, "Espace / P : pause      1 2 3 4 : pause, x1, x2, x4\nMolette : zoom salle entière / x2      Clic sur une machine : fiche", UI.CREAM)
 	_sec(body, "RACCOURCIS")
-	_note(body, "F1 Aide      F2 Équipe      F3 Finances      Tab Bâtir      Échap : fermer / pause", UI.CREAM)
+	_note(body, "F1 Aide  F2 Équipe  F3 Finances  F4 Étapes  Tab Bâtir      Échap : fermer / pause", UI.CREAM)
 
 # ------------------------------------------------------------------ équipe (recrutement, planning, formation)
 func open_staff() -> void:
@@ -262,6 +262,49 @@ func _staff_card(parent: Control, e: Dictionary, hire: bool, can_train: bool) ->
 			UI.sfx("buy")
 			g.msg("%s part en formation : niveau %d demain, absent 1 jour." % [e["nom"], e["niveau"]], UI.GOLD_L)
 			_staff_build())
+
+# ------------------------------------------------------------------ feuille de route (paliers)
+func open_roadmap() -> void:
+	if g.minigame_open:
+		return
+	kind = "roadmap"
+	_roadmap_build()
+
+func _roadmap_build() -> void:
+	var body := _frame("Feuille de route", 640, 459)
+	var t: int = GameManager.tier
+	_kv(body, "Palier actuel", "%d ★ : %s" % [t, GameManager.TIER_NAMES[t]], UI.GOLD_L)
+	_sec(body, "REMISE EN ÉTAT DU TAUDIS")
+	if GameManager.renovated:
+		_note(body, "Faite : enseigne réparée, fuites deux fois plus rares, un peu plus de passage.", UI.GREEN)
+	else:
+		var price: int = int(Data.g("renovation.prix"))
+		_note(body, "Nettoyage et façade : l'enseigne CASINO est réparée, le plafond fuit moins, le quartier te remarque (+5 % de clients).", UI.CREAM)
+		var rb := _btn(body, "Lancer la remise en état : %d €" % price, "gold", 260, func():
+			g.money -= price
+			GameManager.renovated = true
+			g.apply_renovation()
+			UI.sfx("buy")
+			g.msg("Remise en état terminée : le Taudis a meilleure mine.", UI.GOLD_L)
+			_roadmap_build())
+		rb.disabled = g.money < price or g.phase == "play" or g.phase == "closing"
+	if t < 4:
+		_sec(body, "POUR PASSER À : %s" % String(GameManager.TIER_NAMES[t + 1]).to_upper())
+		var rq: Array = Roadmap.reqs(g)
+		if rq.is_empty():
+			_note(body, "Conditions à définir avec le contenu du jalon suivant.")
+		for r in rq:
+			_kv(body, "OK" if r["ok"] else "à faire", r["txt"], UI.GREEN if r["ok"] else UI.CREAM, 60)
+		if t == 0:
+			var go := _btn(body, "Passer au Petit Club", "gold", 220, func():
+				Roadmap.advance(g)
+				_roadmap_build())
+			go.disabled = not Roadmap.can_advance(g)
+		_sec(body, "CE QUE ÇA DÉBLOQUE")
+		for u in Roadmap.unlocks(t + 1):
+			_kv(body, "dispo" if u[1] else "bientôt", u[0], UI.CREAM if u[1] else UI.DIM, 60)
+	else:
+		_note(body, "Palier maximum atteint.")
 
 # ------------------------------------------------------------------ journal (historique des notifications)
 func open_log() -> void:

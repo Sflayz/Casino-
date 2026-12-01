@@ -492,7 +492,15 @@ func _start_day() -> void:
 	phase = "play"
 	EconomyManager.new_day_stats()
 	_gen_arrivals()
-	leak_t = Data.rng.randf_range(100, 180)
+	leak_t = Data.rng.randf_range(100, 180) * leak_mult()
+
+func leak_mult() -> float:
+	return float(Data.g("renovation.fuite_x")) if GameManager.renovated else 1.0
+
+func apply_renovation() -> void:
+	for e in sign_letters:
+		e["s"].texture = UI.tex("logo_%s" % e["ch"])
+		e["s"].modulate = Color(1.7, 1.7, 1.7)
 
 func _gen_arrivals() -> void:
 	var pj: Array = Data.g("affluence.par_palier")[clampi(GameManager.tier, 0, 4)]
@@ -502,7 +510,8 @@ func _gen_arrivals() -> void:
 	var amax: float = Data.g("affluence.note_max")
 	var f_note: float = lerpf(amin, amax, clampf(PrestigeManager.rating() / 5.0, 0.0, 1.0))
 	var aff: float = Data.g("affluence.jours")[JOURS[day % 7]]
-	var n := int(round(Data.rng.randf_range(lo, hi) * aff * f_note))
+	var f_ren: float = float(Data.g("renovation.affluence_x")) if GameManager.renovated else 1.0
+	var n := int(round(Data.rng.randf_range(lo, hi) * aff * f_note * f_ren))
 	var segs: Array = Data.g("affluence.courbe")
 	var weights: Array = []
 	var tot := 0.0
@@ -554,7 +563,9 @@ func _process(delta: float) -> void:
 	if flicker <= 0.0:
 		flicker = randf_range(0.05, 0.5)
 		for e in sign_letters:
-			if e["ch"] in ["A", "I"]:
+			if GameManager.renovated:
+				e["s"].modulate = Color(1.7, 1.7, 1.7) if randf() < 0.97 else Color(1.1, 1.1, 1.1)
+			elif e["ch"] in ["A", "I"]:
 				var on := randf() < 0.12
 				e["s"].texture = UI.tex("logo_%s%s" % [e["ch"], "" if on else "_off"])
 			else:
@@ -583,7 +594,7 @@ func step(dm: float) -> void:
 			arr_i += 1
 		leak_t -= dm
 		if leak_t <= 0.0:
-			leak_t = Data.rng.randf_range(100, 180)
+			leak_t = Data.rng.randf_range(100, 180) * leak_mult()
 			_spawn_puddle()
 	elif phase == "play":
 		phase = "closing"
@@ -1054,9 +1065,8 @@ func _end_day() -> void:
 	ob.jour_fini = true
 	UI.sfx("newday", 1.0, -8.0)
 	_check_gameover(base)
-	if phase == "bilan" and GameManager.tier == 0 and ob.all_done() and day >= 6:
-		GameManager.tier = 1
-		msg("Palier 1 : Petit Club. Le distributeur de billets est débloqué (Tab pour construire).", UI.GOLD_L)
+	if phase == "bilan" and Roadmap.can_advance(self) and not auto:
+		msg("Feuille de route : toutes les conditions du palier suivant sont réunies (F4).", UI.GOLD_L)
 	if phase == "bilan" and not auto:
 		SaveManager.save("auto", self, true)
 	if hud != null:

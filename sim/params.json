@@ -304,5 +304,18 @@
     "malus_plaisir_frais_haut": 0.1,
     "bonus_plaisir_frais_nul": 0.05,
     "bonus_securite_plafond_bas": 0.2
+  },
+  "renovation": {
+    "_note": "HYPOTHESE (incoherence I du plan) : la 'Remise en état initiale' du GDD = nettoyage + façade/enseigne. Effets inventés : fuites 2x plus rares, enseigne réparée, affluence +5 %.",
+    "prix": 1500,
+    "fuite_x": 2.0,
+    "affluence_x": 1.05
+  },
+  "progression": {
+    "_note": "HYPOTHESE : conditions du palier 1 (GDD §11 : nettoyage, façade, 1 caissier, 4e machine).",
+    "palier1": {
+      "machines": 4,
+      "note": 1.0
+    }
   }
 }

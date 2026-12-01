@@ -58,7 +58,7 @@ func go_to(tile: Vector2i) -> void:
 	path = g.find_path(from, tile)
 
 func bump(v: float) -> void:
-	frust = minf(100.0, frust + v)
+	frust = minf(100.0, frust + v * GameManager.diff()["frust"])
 	max_frust = maxf(max_frust, frust)
 
 func moving_step(dm: float) -> bool:
@@ -132,7 +132,7 @@ func tick(dm: float) -> void:
 				bump(Data.g("attente.frust_par_5min") * dm / 5.0 * k)
 			if g.puddles.size() > 0:
 				bump(0.1 * g.puddles.size() * dm * k)
-			if w > Data.g("attente.patience_max_min"):
+			if w > Data.g("attente.patience_max_min") * GameManager.diff()["file"]:
 				g.depart(self, "file")
 				return
 			if moving_step(dm) and state == S.ENTER:
@@ -228,6 +228,6 @@ func _play(dm: float) -> void:
 	if raison != "":
 		g.depart(self, raison)
 		return
-	if randf() < m["panne_par_10_tours"] / 10.0:
+	if randf() < m["panne_par_10_tours"] * GameManager.diff()["pannes"] / 10.0:
 		g.breakdown(self, machine)
 	_update_bubble()

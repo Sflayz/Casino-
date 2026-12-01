@@ -308,6 +308,63 @@ func _cash_pick(i: int) -> void:
 		close()
 
 # ------------------------------------------------------------------ calmer un client
+func open_finances() -> void:
+	if g.minigame_open:
+		return
+	kind = "finances"
+	_fin_build()
+
+func _fin_build() -> void:
+	if ui != null:
+		ui.queue_free()
+		ui = null
+		g.minigame_open = false
+	var em := EconomyManager
+	_begin("Finances", 330)
+	var y := 300.0
+	var rows := [
+		["Trésorerie", "%d €" % int(g.money), UI.GOLD_L if g.money >= 1500.0 else UI.RED],
+		["Fonds de roulement", "seuil 1 500 €", UI.CREAM],
+		["Dette (prêt d'urgence)", "%d €" % int(em.debt), UI.RED if em.debt > 0.0 else UI.CREAM],
+		["Valeur du casino", "%d €" % int(g.casino_value()), UI.CREAM],
+		["Charges (dimanche)", "loyer %d € + élec. %d €" % [int(Data.g("charges.loyer_mois") * GameManager.diff()["couts"]), g.n_owned() * int(Data.g("machines.electricite_mois"))], UI.CREAM],
+		["Taxe sur le bénéfice", "12 % du mois positif", UI.CREAM],
+	]
+	for r in rows:
+		var a := UI.label(r[0], 1, UI.DIM)
+		a.position = Vector2(300, y)
+		ui.add_child(a)
+		var b := UI.label(r[1], 1, r[2])
+		b.position = Vector2(470, y)
+		ui.add_child(b)
+		y += 20.0
+	if em.debt > 0.0:
+		var warn := UI.label("Dette > 50 %% de la valeur (%d €) = faillite." % int(g.casino_value() * 0.5), 1, UI.RED)
+		warn.position = Vector2(300, y + 4)
+		ui.add_child(warn)
+	var amts := [100, 500, 1000]
+	var x := 296.0
+	for a2 in amts:
+		var bt := UI.small_button("Rembourser %d" % a2, "gold", Vector2(110, 30))
+		bt.position = Vector2(x, 400)
+		bt.disabled = em.debt <= 0.0 or g.money < 1.0
+		bt.pressed.connect(func():
+			g.repay(float(a2))
+			_fin_build())
+		ui.add_child(bt)
+		x += 118.0
+	var close_b := UI.small_button("Fermer", "red", Vector2(100, 30))
+	close_b.position = Vector2(560, 440)
+	close_b.pressed.connect(close)
+	ui.add_child(close_b)
+	if em.debt > 0.0 and g.phase != "play":
+		var all := UI.small_button("Tout rembourser", "gold", Vector2(140, 30))
+		all.position = Vector2(296, 440)
+		all.pressed.connect(func():
+			g.repay(em.debt)
+			_fin_build())
+		ui.add_child(all)
+
 func open_calm(c) -> void:
 	if g.minigame_open or c == null:
 		return

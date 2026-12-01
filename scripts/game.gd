@@ -674,6 +674,11 @@ func on_turn(c: Client, m: Machine, mise: float, mult: int) -> void:
 		UI.sfx("jackpot" if mult >= 10 else "win", 1.0, -10.0)
 		if mult >= 10:
 			msg("Gros gain ! x%d sur la machine %d." % [mult, m.idx + 1], UI.GOLD_L)
+	_after_turn()
+
+func _after_turn() -> void:
+	if money < 0.0:
+		_check_deficit()
 
 func breakdown(c: Client, m: Machine) -> void:
 	st["pannes"] += 1
@@ -893,25 +898,107 @@ func _end_day() -> void:
 		return
 	var n := n_owned()
 	var cf: Dictionary = Data.g("charges")
-	var charges: float = (cf["loyer_mois"] + n * Data.g("machines.electricite_mois")) / cf["jours_par_mois"]
+	var couts: float = GameManager.diff()["couts"]
+	var loyer: float = cf["loyer_mois"] * couts
+	var elec: float = n * float(Data.g("machines.electricite_mois"))
+	var prov: float = (loyer + elec) / cf["jours_par_mois"]          # provision journalière (indicateur et simu)
 	var brut: float = st["mises"] - st["gains"]
-	var salaires: float = StaffManager.daily_salaries()
-	var base: float = brut - charges - salaires
-	var taxe: float = maxf(0.0, base) * cf["taxe"]
-	money -= charges + salaires + taxe
-	for e in StaffManager.roster:
-		e["absent"] = maxi(0, e["absent"] - 1)
+	var salaires: float = StaffManager.daily_salaries() * couts
+	var base: float = brut - prov - salaires
+	var net_equiv: float = base - maxf(0.0, base) * cf["taxe"]
+	money -= salaires
+	var em := EconomyManager
+	em.month["brut"] += brut
+	em.month["salaires"] += salaires
+	em.month["jours"] += 1
+	em.history.append(base)
+	while em.history.size() > 14:
+		em.history.pop_front()
+	var mensuel := {}
+	if day % 7 == 6:
+		# dimanche : prélèvement des charges mensuelles + taxe de 12 % sur le bénéfice mensuel positif
+		var benef: float = em.month["brut"] - em.month["salaires"] - loyer - elec
+		var taxe_m: float = maxf(0.0, benef) * cf["taxe"]
+		money -= loyer + elec + taxe_m
+		mensuel = {"brut": em.month["brut"], "salaires": em.month["salaires"], "loyer": loyer, "elec": elec, "taxe": taxe_m, "net": benef - taxe_m, "mois": TimeManager.month_name()}
+		em.month = {"brut": 0.0, "salaires": 0.0, "jours": 0}
+	_settle_debt(base)
+	for e2 in StaffManager.roster:
+		e2["absent"] = maxi(0, e2["absent"] - 1)
 	_clear_staff()
 	var avg := PrestigeManager.rating()
-	last_bilan = {"jour": JOURS_LONG[day % 7], "num": day + 1, "brut": brut, "charges": charges, "salaires": salaires, "taxe": taxe,
-		"net": base - taxe, "net_avant_taxe": base, "caisse": money, "rating": avg, "st": st.duplicate()}
+	last_bilan = {"jour": JOURS_LONG[day % 7], "num": day + 1, "brut": brut, "charges": prov, "salaires": salaires, "taxe": 0.0,
+		"net": net_equiv, "net_avant_taxe": base, "caisse": money, "rating": avg, "st": st.duplicate(), "mensuel": mensuel, "dette": em.debt}
 	phase = "bilan"
 	ob.jour_fini = true
 	UI.sfx("newday", 1.0, -8.0)
-	if money < 0.0:
-		phase = "faillite"
+	_check_gameover(base)
 	if hud != null:
 		hud.show_bilan(last_bilan)
+
+# Prêt d'urgence, remboursement automatique de 25 % du bénéfice positif, game over (GDD §3)
+func emergency_loan() -> void:
+	var em := EconomyManager
+	var loan: float = -money + 1000.0
+	money += loan
+	em.debt += loan * 1.15
+	em.loan_today = true
+	for i in 5:
+		PrestigeManager.reviews.append([1.0, 1.0, 1.0, 1.0])     # « Défaut de paiement »
+	while PrestigeManager.reviews.size() > PrestigeManager.WINDOW:
+		PrestigeManager.reviews.pop_front()
+	UI.sfx("error")
+	msg("Prêt d'urgence : +%d € (dette %d € avec 15 %% d'intérêt). 5 avis « Défaut de paiement »." % [int(loan), int(em.debt)], UI.RED)
+
+func _check_deficit() -> void:
+	var em := EconomyManager
+	if money >= 0.0:
+		return
+	if em.debt <= 0.0 and not em.loan_today:
+		emergency_loan()
+	elif not em.warned_deficit:
+		em.warned_deficit = true
+		msg("Trésorerie négative : renfloue avant la clôture (revente à 50 %%, remboursement).", UI.RED)
+
+func _settle_debt(base: float) -> void:
+	var em := EconomyManager
+	if money < 0.0:
+		emergency_loan()
+	if base > 0.0 and em.debt > 0.0:
+		var pay := minf(minf(em.debt, 0.25 * base), maxf(0.0, money))
+		money -= pay
+		em.debt -= pay
+		if pay > 0.0:
+			msg("Remboursement automatique : %d € (25 %% du bénéfice)." % int(pay), UI.GOLD_L)
+	em.loan_today = false
+	em.warned_deficit = false
+
+func casino_value() -> float:
+	return EconomyManager.valeur_casino(n_owned(), not pause_room.is_empty())
+
+func _check_gameover(base: float) -> void:
+	var em := EconomyManager
+	if base < 0.0 and em.debt > 0.0:
+		em.negative_days += 1
+	elif base >= 0.0:
+		em.negative_days = 0
+	if em.negative_days >= 3:
+		em.gameover_reason = "3 jours de suite dans le rouge sans pouvoir rembourser."
+		phase = "faillite"
+	elif em.debt > 0.5 * casino_value():
+		em.gameover_reason = "Ta dette dépasse la moitié de la valeur du casino."
+		phase = "faillite"
+
+func repay(amount: float) -> void:
+	var em := EconomyManager
+	var pay := minf(minf(amount, em.debt), maxf(0.0, money))
+	if pay <= 0.0:
+		UI.sfx("error")
+		return
+	money -= pay
+	em.debt -= pay
+	UI.sfx("coin")
+	msg("Remboursement : %d €." % int(pay), UI.GOLD_L)
 
 func next_day() -> void:
 	day += 1

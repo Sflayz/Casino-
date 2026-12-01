@@ -11,6 +11,9 @@ func _ready() -> void:
 	if "--test" in args:
 		_test()
 		return
+	if "--test-fin" in args:
+		_test_fin()
+		return
 	if "--test-staff" in args:
 		_test_staff()
 		return
@@ -309,4 +312,59 @@ func _test_staff() -> void:
 	print("TEST bilan: phase=", g.phase, " salaires=", g.last_bilan.get("salaires", -1), " net_av_taxe=", int(g.last_bilan.get("net_avant_taxe", 0)))
 	g.next_day()
 	print("TEST prep: phase=", g.phase, " candidats=", StaffManager.pool.size())
+	get_tree().quit()
+
+func _test_fin() -> void:
+	var g := Game.new()
+	add_child(g)
+	g.speed = 0
+	var em := EconomyManager
+	var ok := true
+	# 1. prêt d'urgence
+	g.money = -200.0
+	g._check_deficit()
+	var t1: bool = absf(g.money - 1000.0) < 0.1 and absf(em.debt - 1380.0) < 0.1 and PrestigeManager.reviews.size() >= 5
+	print("TEST prêt: caisse=%d dette=%d -> %s" % [g.money, em.debt, "OK" if t1 else "ECHEC"])
+	ok = ok and t1
+	# 2. remboursement auto 25 %
+	g.money = 2000.0
+	g._settle_debt(400.0)
+	var t2: bool = absf(em.debt - 1280.0) < 0.1 and absf(g.money - 1900.0) < 0.1
+	print("TEST remboursement auto: dette=%d caisse=%d -> %s" % [em.debt, g.money, "OK" if t2 else "ECHEC"])
+	ok = ok and t2
+	# 3. remboursement manuel
+	g.repay(280.0)
+	var t3: bool = absf(em.debt - 1000.0) < 0.1
+	print("TEST remboursement manuel: dette=%d -> %s" % [em.debt, "OK" if t3 else "ECHEC"])
+	ok = ok and t3
+	# 4. game over : dette > 50 % valeur
+	em.debt = g.casino_value() * 0.5 + 10.0
+	g._check_gameover(10.0)
+	var t4: bool = g.phase == "faillite"
+	print("TEST faillite dette: phase=%s -> %s" % [g.phase, "OK" if t4 else "ECHEC"])
+	ok = ok and t4
+	# 5. game over : 3 jours rouges avec dette
+	g.phase = "prep"
+	em.debt = 500.0
+	em.negative_days = 0
+	for i in 3:
+		g._check_gameover(-100.0)
+	var t5: bool = g.phase == "faillite"
+	print("TEST faillite 3 jours: neg=%d phase=%s -> %s" % [em.negative_days, g.phase, "OK" if t5 else "ECHEC"])
+	ok = ok and t5
+	# 6. dimanche : charges mensuelles
+	GameManager.new_game("standard")
+	var g2 := Game.new()
+	add_child(g2)
+	g2.day = 6
+	g2.open_doors()
+	var m0: float = g2.money
+	g2.st["mises"] = 3000.0
+	g2.st["gains"] = 2400.0
+	g2._end_day()
+	var mens: Dictionary = g2.last_bilan["mensuel"]
+	var t6: bool = not mens.is_empty() and g2.money < m0
+	print("TEST dimanche: mensuel=%s caisse %d->%d -> %s" % [str(mens.keys()), m0, g2.money, "OK" if t6 else "ECHEC"])
+	ok = ok and t6
+	print("FIN TEST FINANCES : %s" % ("OK" if ok else "ECHEC"))
 	get_tree().quit()

@@ -445,7 +445,7 @@ func tool_pressed(nm: String) -> void:
 	match nm:
 		"Équipe": modals.open_staff()
 		"Aide": modals.open_help()
-		"Finances": g.msg("Finances : arrive à l'étape M1.7.", UI.DIM)
+		"Finances": modals.open_finances()
 		"Bâtir": g.builder.toggle()
 
 # ------------------------------------------------------------------ mini-jeux
@@ -471,20 +471,20 @@ func show_bilan(b: Dictionary) -> void:
 	var perdus: int = st["perdus_trop_cher"] + st["perdus_file"] + st["perdus_plein"] + st["perdus_vidage"]
 	var rows := [
 		["Mises encaissées", Data.money(st["mises"])],
-		["Gains versés", "-" + Data.money(st["gains"])],
+		["Gains versés", ("-" if st["gains"] > 0.0 else "") + Data.money(st["gains"])],
 		["Recettes brutes", Data.money(b["brut"])],
-		["Loyer + électricité", "-" + Data.money(b["charges"])],
-		["Salaires", "-" + Data.money(b["salaires"])],
-		["Taxe (12 %)", "-" + Data.money(b["taxe"])],
-		["BÉNÉFICE NET", Data.money(b["net"])],
+		["Loyer + élec. (provision)", "-" + Data.money(b["charges"])],
+		["Salaires", ("-" if b["salaires"] > 0.0 else "") + Data.money(b["salaires"])],
+		["Taxe 12 %", "le dimanche"],
+		["BÉNÉFICE DU JOUR", Data.money(b["net_avant_taxe"])],
 	]
 	var y := 96
 	for r in rows:
-		var big: bool = r[0] == "BÉNÉFICE NET"
+		var big: bool = r[0] == "BÉNÉFICE DU JOUR"
 		var l := UI.label(r[0], 1, ink)
 		l.position = Vector2(326, y)
 		bilan_ui.add_child(l)
-		var v := UI.label(r[1], 2 if big else 1, (Color("2d7a46") if b["net"] >= 0 else Color("b02a2a")) if big else ink)
+		var v := UI.label(r[1], 2 if big else 1, (Color("2d7a46") if b["net_avant_taxe"] >= 0 else Color("b02a2a")) if big else ink)
 		v.position = Vector2(640 - 7 * r[1].length() * (2 if big else 1), y - (2 if big else 0))
 		bilan_ui.add_child(v)
 		y += 24 if not big else 30
@@ -507,10 +507,19 @@ func show_bilan(b: Dictionary) -> void:
 	var cl := UI.label("Trésorerie : %s" % Data.money(b["caisse"]), 2, Color("681630"))
 	cl.position = Vector2(326, y)
 	bilan_ui.add_child(cl)
+	if b.get("dette", 0.0) > 0.0:
+		var dt := UI.label("Dette : %s" % Data.money(b["dette"]), 1, Color("b02a2a"))
+		dt.position = Vector2(326, y + 24)
+		bilan_ui.add_child(dt)
+	if not b["mensuel"].is_empty():
+		_monthly_ticket(b["mensuel"])
 	if g.phase == "faillite":
 		var f := UI.label("FAILLITE", 3, Color("b02a2a"))
 		f.position = Vector2(400, y + 34)
 		bilan_ui.add_child(f)
+		var why := UI.label(EconomyManager.gameover_reason, 1, Color("b02a2a"))
+		why.position = Vector2(326, y + 62)
+		bilan_ui.add_child(why)
 		var bm := UI.button("Retour au menu", "red", Vector2(200, 36))
 		bm.position = Vector2(380, 446)
 		bm.pressed.connect(func(): g.restart())
@@ -524,6 +533,36 @@ func show_bilan(b: Dictionary) -> void:
 		bm2.position = Vector2(540, 446)
 		bm2.pressed.connect(func(): g.restart())
 		bilan_ui.add_child(bm2)
+
+func _monthly_ticket(m: Dictionary) -> void:
+	var ink := Color("2a1a24")
+	bilan_ui.add_child(UI.panel(Rect2(676, 90, 250, 300), "ui_paper", 8))
+	var t := UI.label("BILAN DE %s" % String(m["mois"]).to_upper(), 1, Color("681630"))
+	t.position = Vector2(692, 106)
+	bilan_ui.add_child(t)
+	var rows := [
+		["Recettes (Slots)", Data.money(m["brut"])],
+		["Salaires", "-" + Data.money(m["salaires"])],
+		["Loyer", "-" + Data.money(m["loyer"])],
+		["Électricité", "-" + Data.money(m["elec"])],
+		["Taxe 12 %", "-" + Data.money(m["taxe"])],
+		["NET DU MOIS", Data.money(m["net"])],
+	]
+	var y := 136
+	for r in rows:
+		var l := UI.label(r[0], 1, ink)
+		l.position = Vector2(692, y)
+		bilan_ui.add_child(l)
+		var col: Color = ink
+		if r[0] == "NET DU MOIS":
+			col = Color("2d7a46") if m["net"] >= 0 else Color("b02a2a")
+		var v := UI.label(r[1], 1, col)
+		v.position = Vector2(910 - 7 * r[1].length(), y)
+		bilan_ui.add_child(v)
+		y += 26
+	var vs := UI.label("Vance Palace : aucun duel\npour l'instant.", 1, Color("7a6a50"))
+	vs.position = Vector2(692, y + 14)
+	bilan_ui.add_child(vs)
 
 func _next() -> void:
 	bilan_open = false

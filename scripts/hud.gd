@@ -168,7 +168,7 @@ func setup(game) -> void:
 	var bt := UI.label("CONSTRUIRE", 2, UI.GOLD)
 	bt.position = Vector2(760, 60)
 	build_panel.add_child(bt)
-	var entries := [["machine", "Machine Rouillée", "350 €"], ["pause", "Salle de Pause", "1 200 €"], ["atm", "Distributeur", "1 200 €"], ["bar", "Bar", "3 000 €"], ["wheel", "Roue", "2 500 €"], ["table", "Blackjack", "3 500 €"], ["roul", "Roulette", "7 500 €"], ["pok", "Poker", "5 000 €"], ["bin", "Poubelle", "120 €"], ["plante", "Plante +5 pts", "150 €"], ["statue", "Statue +15 pts", "600 €"], ["poste", "Poste surveillance", "1 500 €"], ["camera", "Caméra (rayon 6)", "600 €"], ["hotel", "Hôtel (mur gauche)", "10 000 €"]]
+	var entries := [["machine", "Machine Rouillée", "350 €"], ["pause", "Salle de Pause", "1 200 €"], ["atm", "Distributeur", "1 200 €"], ["bar", "Bar", "3 000 €"], ["wheel", "Roue", "2 500 €"], ["table", "Blackjack", "3 500 €"], ["roul", "Roulette", "7 500 €"], ["pok", "Poker", "5 000 €"], ["derby", "Derby Rétro", "8 500 €"], ["bin", "Poubelle", "120 €"], ["plante", "Plante +5 pts", "150 €"], ["statue", "Statue +15 pts", "600 €"], ["poste", "Poste surveillance", "1 500 €"], ["camera", "Caméra (rayon 6)", "600 €"], ["hotel", "Hôtel (mur gauche)", "10 000 €"]]
 	var by := 92
 	for en in entries:
 		var b := UI.small_button("%s  %s" % [en[1], en[2]], "gold", Vector2(176, 24))
@@ -489,6 +489,10 @@ func set_build_mode(on: bool) -> void:
 	for kk in ["poste", "camera", "hotel"]:
 		if build_btns.has(kk):
 			build_btns[kk].disabled = GameManager.tier < 2
+	if build_btns.has("derby"):
+		var du: bool = GameManager.tier >= 2
+		build_btns["derby"].disabled = not du
+		build_btns["derby"].text = "Derby  8 500 €" if du else "Derby (palier 2)"
 	if build_btns.has("pok"):
 		var pu: bool = GameManager.tier >= 2
 		build_btns["pok"].disabled = not pu

@@ -15,6 +15,7 @@ var ghost_wheel: Sprite2D
 var ghost_table: Sprite2D
 var ghost_roul: Sprite2D
 var ghost_pok: Sprite2D
+var ghost_derby: Sprite2D
 var ghost_bin: Sprite2D
 var model_sel := "rouillee"
 const DECO := ["bin", "plante", "statue", "poste", "camera", "hotel"]
@@ -27,6 +28,7 @@ const ITEMS := {
 	"table": {"nom": "Blackjack", "prix": 3500.0},
 	"roul": {"nom": "Roulette", "prix": 7500.0},
 	"pok": {"nom": "Poker", "prix": 5000.0},
+	"derby": {"nom": "Derby", "prix": 8500.0},
 	"bin": {"nom": "Poubelle", "prix": 120.0},
 	"plante": {"nom": "Plante", "prix": 150.0},
 	"statue": {"nom": "Statue", "prix": 600.0},
@@ -64,6 +66,11 @@ func setup(game) -> void:
 	ghost_pok.centered = false
 	ghost_pok.visible = false
 	add_child(ghost_pok)
+	ghost_derby = Sprite2D.new()
+	ghost_derby.texture = UI.tex("derby")
+	ghost_derby.centered = false
+	ghost_derby.visible = false
+	add_child(ghost_derby)
 	ghost_roul = Sprite2D.new()
 	ghost_roul.texture = UI.tex("table_roul")
 	ghost_roul.centered = false
@@ -137,6 +144,8 @@ func _cancel_carry() -> void:
 			g.put_roul(carried["from"])
 		elif carried["kind"] == "pok":
 			g.put_pok(carried["from"])
+		elif carried["kind"] == "derby":
+			g.put_derby(carried["from"])
 		elif DECO.has(carried["kind"]):
 			g.put_bin(carried["from"], carried["kind"])
 		else:
@@ -164,6 +173,7 @@ func _process(_d: float) -> void:
 		ghost_table.visible = false
 		ghost_roul.visible = false
 		ghost_pok.visible = false
+		ghost_derby.visible = false
 		ghost_bin.visible = false
 		tile = Vector2i(-1, -1)
 		return
@@ -181,6 +191,7 @@ func _process(_d: float) -> void:
 	ghost_table.visible = kind == "table"
 	ghost_roul.visible = kind == "roul"
 	ghost_pok.visible = kind == "pok"
+	ghost_derby.visible = kind == "derby"
 	ghost_bin.visible = DECO.has(kind)
 	if DECO.has(kind):
 		ghost_bin.texture = UI.tex(kind)
@@ -201,6 +212,9 @@ func _process(_d: float) -> void:
 	elif kind == "wheel":
 		ghost_wheel.position = Vector2(tile.x * 32, tile.y * 32)
 		ghost_wheel.modulate = col
+	elif kind == "derby":
+		ghost_derby.position = Vector2(tile.x * 32, tile.y * 32)
+		ghost_derby.modulate = col
 	elif kind == "pok":
 		ghost_pok.position = Vector2(tile.x * 32, tile.y * 32)
 		ghost_pok.modulate = col
@@ -245,6 +259,8 @@ func cells_of(kind: String, t: Vector2i) -> Array:
 		return g.table_cells(t)
 	if kind == "pok":
 		return g.pok_cells(t)
+	if kind == "derby":
+		return g.derby_cells(t)
 	if kind == "roul":
 		return g.roul_cells(t)
 	return [t]
@@ -270,6 +286,15 @@ func can_place(kind: String, t: Vector2i) -> bool:
 			if c.y < 3 or g.pause_cells.has(c) or c == g.entry_tile() or (c.x == 12 and c.y >= 4) or g.machine_at(c) != null:
 				return false
 		return g.path_ok(extra, own_cells)
+	if kind == "derby":
+		var dseats: Array = g.derby_seat_tiles(t)
+		for c in extra + dseats:
+			if g.pause_cells.has(c) or c == g.entry_tile() or (c.x == 12 and c.y >= 4) or c.x > g.cols - 3 or c.x < 1 or c.y < 3:
+				return false
+		for s in dseats:
+			if s.y > g.rows - 2 or (g.solid.has(s) and not own_cells.has(s)):
+				return false
+		return g.path_ok(extra, own_cells, dseats)
 	if kind == "pok":
 		var pseats: Array = g.pok_seat_tiles(t)
 		var ppost := Vector2i(t.x + 1, t.y - 1)
@@ -427,6 +452,18 @@ func _place_new() -> void:
 			g.msg("Poubelle posée (-%d €) : -40 %% de salissure dans 4 tuiles." % int(price), UI.GOLD_L)
 		else:
 			g.msg("%s posée (-%d €) : Prestige %d pts." % [ITEMS[item]["nom"], int(price), int(PrestigeManager.points)], UI.GOLD_L)
+	elif item == "derby":
+		if GameManager.tier < 2:
+			g.msg("Le Derby se débloque au palier 2 (F4).", UI.DIM)
+			UI.sfx("error")
+			return
+		if g.derby != null:
+			g.msg("Un seul Derby pour l'instant.", UI.DIM)
+			UI.sfx("error")
+			return
+		g.money -= price
+		g.put_derby(tile)
+		g.msg("Derby installé (-%d €). Aucun croupier : un technicien suffit." % int(price), UI.GOLD_L)
 	elif item == "pok":
 		if GameManager.tier < 2:
 			g.msg("Le Poker se débloque au palier 2 (F4).", UI.DIM)
@@ -528,6 +565,11 @@ func _pick() -> void:
 		g.remove_bin(tile)
 		UI.sfx("click")
 		return
+	if g.derby != null and g.derby_cells(g.derby.tile).has(tile):
+		carried = {"kind": "derby", "ref": null, "from": g.derby.tile}
+		g.remove_derby()
+		UI.sfx("click")
+		return
 	if not g.pok.is_empty() and g.pok_cells(g.pok["tile"]).has(tile):
 		carried = {"kind": "pok", "ref": null, "from": g.pok["tile"]}
 		g.remove_pok()
@@ -588,6 +630,8 @@ func _drop() -> void:
 		g.put_wheel(tile)
 	elif carried["kind"] == "pok":
 		g.put_pok(tile)
+	elif carried["kind"] == "derby":
+		g.put_derby(tile)
 	elif carried["kind"] == "roul":
 		g.put_roul(tile)
 	elif carried["kind"] == "table":
@@ -602,6 +646,7 @@ func _drop() -> void:
 	ghost_table.visible = false
 	ghost_roul.visible = false
 	ghost_pok.visible = false
+	ghost_derby.visible = false
 	ghost_bin.visible = false
 	ghost_atm.visible = false
 	ghost.visible = false
@@ -616,6 +661,13 @@ func _sell_at() -> void:
 		g.money += vn
 		g.remove_bin(tile)
 		g.msg("Décor revendu : +%d €." % int(vn), UI.GOLD_L)
+		UI.sfx("coin")
+		return
+	if g.derby != null and g.derby_cells(g.derby.tile).has(tile):
+		var vd: float = ITEMS["derby"]["prix"] * RESELL
+		g.money += vd
+		g.remove_derby()
+		g.msg("Derby revendu : +%d € (50 %%)." % int(vd), UI.GOLD_L)
 		UI.sfx("coin")
 		return
 	if not g.pok.is_empty() and g.pok_cells(g.pok["tile"]).has(tile):

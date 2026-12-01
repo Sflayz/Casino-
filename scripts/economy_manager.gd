@@ -25,7 +25,7 @@ func reset(start_money: float) -> void:
 func new_day_stats() -> void:
 	st = {"arrivees": 0, "servis": 0, "perdus_trop_cher": 0, "perdus_file": 0, "perdus_plein": 0,
 		"perdus_vidage": 0, "incidents": 0, "pannes": 0, "tours": 0, "mises": 0.0, "gains": 0.0,
-		"plaisir": 0, "frustres": 0, "gagnants": 0, "gros_gains": 0, "atm_retraits": 0, "atm_total": 0.0, "atm_frais": 0.0, "bar_ca": 0.0, "bar_marge": 0.0, "bar_verres": 0, "dechets": 0, "roue_tours": 0, "roue_ca": 0.0, "roue_lots": 0.0, "bj_mains": 0, "bj_net": 0.0, "roul_tours": 0, "roul_net": 0.0, "pok_mains": 0, "pok_net": 0.0, "hotel_rev": 0.0, "hotel_nuits": 0, "hotel_resa": 0, "cheat_vole": 0.0}
+		"derby_net": 0.0, "derby_courses": 0, "plaisir": 0, "frustres": 0, "gagnants": 0, "gros_gains": 0, "atm_retraits": 0, "atm_total": 0.0, "atm_frais": 0.0, "bar_ca": 0.0, "bar_marge": 0.0, "bar_verres": 0, "dechets": 0, "roue_tours": 0, "roue_ca": 0.0, "roue_lots": 0.0, "bj_mains": 0, "bj_net": 0.0, "roul_tours": 0, "roul_net": 0.0, "pok_mains": 0, "pok_net": 0.0, "hotel_rev": 0.0, "hotel_nuits": 0, "hotel_resa": 0, "cheat_vole": 0.0}
 
 func add(v: float) -> void:
 	money += v

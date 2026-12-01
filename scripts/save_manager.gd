@@ -72,6 +72,8 @@ func save(slot: String, g, next_day := false) -> bool:
 		"machines": ms,
 		"pause_room": pr,
 		"bins": g.bins_extra.map(func(b): return [b["tile"].x, b["tile"].y, b["kind"]]),
+		"derby": null if g.derby == null else [g.derby.tile.x, g.derby.tile.y],
+		"derby_comm": g.derby_commission(),
 		"pok": null if g.pok.is_empty() else [g.pok["tile"].x, g.pok["tile"].y],
 		"roul": null if g.roul.is_empty() else [g.roul["tile"].x, g.roul["tile"].y],
 		"table": null if g.table.is_empty() else [g.table["tile"].x, g.table["tile"].y],
@@ -178,6 +180,9 @@ func apply_world(g) -> void:
 	GameManager.roue_cfg = d.get("roue_cfg", GameManager.roue_cfg)
 	for sb in d.get("bins", []):
 		g.put_bin(Vector2i(int(sb[0]), int(sb[1])), String(sb[2]) if sb.size() > 2 else "bin")
+	if d.get("derby", null) != null:
+		g.put_derby(Vector2i(int(d["derby"][0]), int(d["derby"][1])))
+	g.derby_comm = float(d.get("derby_comm", -1.0))
 	if d.get("pok", null) != null:
 		g.put_pok(Vector2i(int(d["pok"][0]), int(d["pok"][1])))
 	if d.get("roul", null) != null:

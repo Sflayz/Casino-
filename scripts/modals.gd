@@ -453,7 +453,7 @@ func open_repair(m) -> void:
 	hits = 0
 	t = 0.0
 	lock_t = 0.0
-	_begin("Réparation — machine n°%d" % (m.idx + 1), 190)
+	_begin("Réparation — le Derby" if m is Derby else ("Réparation — machine n°%d" % (m.idx + 1)), 190)
 	var h := UI.label("Arrête l'aiguille dans la zone verte,\ndeux fois de suite.  E, Espace ou clic.", 1, UI.CREAM)
 	h.position = Vector2(300, 210)
 	ui.add_child(h)
@@ -691,6 +691,11 @@ func _fin_build() -> void:
 		var plv: int = g.croupier_level("pok")
 		_kv(body, "État", "Croupier niveau %d en poste (rake 7,5 %%, zéro risque)" % plv if plv > 0 else "FERMÉ : embauche un croupier de plus (F2)", UI.GREEN if plv > 0 else UI.RED)
 		_kv(body, "Mains jouées", "%d   rake encaissé : %d €" % [int(g.st["pok_mains"]), int(g.st["pok_net"])])
+	if g.derby != null:
+		_sec(body, "DERBY MÉCANIQUE RÉTRO")
+		var dcm: float = g.derby_commission()
+		_kv(body, "État", "En panne : technicien ou réparation (F)" if g.derby.state == "broken" else "Ouvert, course toutes les 4 min — commission %d %%" % int(round(dcm * 100.0)), UI.RED if g.derby.state == "broken" else UI.GREEN)
+		_kv(body, "Courses pariées", "%d   gain net du casino : %d €" % [int(g.st["derby_courses"]), int(g.st["derby_net"])])
 	if not g.roul.is_empty():
 		_sec(body, "ROULETTE EUROPÉENNE")
 		var rlv: int = g.croupier_level("roul")

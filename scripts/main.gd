@@ -47,6 +47,9 @@ func _ready() -> void:
 	if "--test-pok" in args:
 		_test_pok()
 		return
+	if "--test-derby" in args:
+		_test_derby()
+		return
 	if "--test-roul" in args:
 		_test_roul()
 		return
@@ -256,6 +259,9 @@ func _shot(args: PackedStringArray) -> void:
 			GameManager.tier = 2
 			g.put_bin(Vector2i(2, 3), "poste")
 			g.put_bin(Vector2i(8, 6), "camera")
+		if args.has("--derby"):
+			GameManager.tier = 2
+			g.put_derby(Vector2i(3, 5))
 		if args.has("--pok"):
 			GameManager.tier = 2
 			g.put_pok(Vector2i(3, 8))
@@ -1255,6 +1261,81 @@ func _test_roul() -> void:
 	print("FIN TEST ROUL : %s" % ("OK" if r0 and r1 and r2 and r3 and r4 and r5 else "ECHEC"))
 	get_tree().quit()
 
+
+func _test_derby() -> void:
+	GameManager.new_game("standard")
+	GameManager.tier = 2
+	var g := Game.new()
+	g.speed = 0
+	add_child(g)
+	g.put_derby(Vector2i(2, 4))
+	var r0: bool = g.derby_cells(Vector2i(2, 4)).size() == 12 and g.derby_seat_tiles(Vector2i(2, 4)).size() == 6
+	print("TEST derby posé : 12 cases, 6 places -> %s" % r0)
+	var od: Array = Derby.odds(0.11)
+	var rtp := 0.89
+	var r1 := true
+	for i in 5:
+		r1 = r1 and absf(float(Derby.q()[i]) * float(od[i]) - 0.89) < 0.001
+	print("TEST derby RTP théorique %.3f cotes %s -> %s" % [rtp, str(od.map(func(x): return snappedf(x, 0.1))), r1])
+	g.open_doors()
+	g.arrivals.clear()
+	var c := Client.new()
+	g.ents.add_child(c)
+	c.setup(g, "habitue", 1.0, 5000.0, 0.03)
+	c.position = Vector2(4 * 32 + 16, 8 * 32 + 16)
+	g.clients.append(c)
+	c.state = Client.S.PLAY
+	c.started = true
+	Data.P["derby"]["proba_visite"]["habitue"] = 1.0
+	Data.P["derby"]["panne"] = 0.0
+	Data.P["derby"]["mise_pct"] = [0.02, 0.02]
+	var r2: bool = g.try_derby(c) and c.state == Client.S.TABLE and c.table_kind == "derby"
+	print("TEST derby client s'assied -> %s" % r2)
+	c.path = []
+	c.position = Vector2(c.table_seat.x * 32 + 16, c.table_seat.y * 32 + 16)
+	var tot := 0.0
+	var qs: Array = Derby.q()
+	for k in 4000:
+		c.budget = 5000.0
+		c.hands_left = 5
+		c.state = Client.S.TABLE
+		g.derby_occ[c.table_seat] = c
+		var r := Data.rng.randf()
+		var acc := 0.0
+		var w := 4
+		for i in 5:
+			acc += float(qs[i])
+			if r < acc:
+				w = i
+				break
+		var n0: float = g.st["derby_net"]
+		g.derby_resolve(g.derby, w)
+		tot += 100.0
+	var rate: float = float(g.st["derby_net"]) / (float(g.st["derby_courses"]) * 100.0)
+	var r3: bool = int(g.st["derby_courses"]) == 4000 and absf(rate - 0.11) < 0.025
+	print("TEST derby marge simulée ≈ %.3f (attendu 0.11±0.025) sur %d paris -> %s" % [rate, int(g.st["derby_courses"]), r3])
+	Data.P["derby"]["panne"] = 1.0
+	c.budget = 5000.0
+	c.hands_left = 5
+	c.state = Client.S.TABLE
+	g.derby_occ[c.table_seat] = c
+	g.derby_resolve(g.derby, 0)
+	var r4: bool = g.derby.state == "broken" and c.hands_left == 0
+	print("TEST derby panne -> %s" % r4)
+	g.repair_machine(g.derby)
+	var r5: bool = g.derby.state == "idle"
+	var saved := SaveManager.save("3", g)
+	g.queue_free()
+	GameManager.new_game("standard")
+	var loaded := SaveManager.load_slot("3")
+	var g2 := Game.new()
+	g2.speed = 0
+	add_child(g2)
+	var r6: bool = saved and loaded and g2.derby != null and g2.derby.tile == Vector2i(2, 4)
+	DirAccess.remove_absolute(SaveManager.path("3"))
+	print("TEST derby réparation/save -> %s / %s" % [r5, r6])
+	print("TEST DERBY : %s" % ("OK" if r0 and r1 and r2 and r3 and r4 and r5 and r6 else "ÉCHEC"))
+	get_tree().quit()
 
 func _test_pok() -> void:
 	GameManager.new_game("standard")

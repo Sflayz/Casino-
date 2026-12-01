@@ -5,17 +5,36 @@ const DOOR := Vector2i(7, 11)
 const COUNTER := Vector2i(11, 9)
 const SLOTS := [3, 5, 7, 9, 11, 13]
 const QUEUE_SPOTS := [Vector2i(12, 8), Vector2i(12, 7), Vector2i(12, 6), Vector2i(12, 5), Vector2i(12, 4)]
-const JOURS := ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"]
-const JOURS_LONG := ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"]
+const JOURS := TimeManager.JOURS
+const JOURS_LONG := TimeManager.JOURS_LONG
 
 var auto := false
 var bot := false
 var idle_fast := false
-var t := 0.0
-var day := 0
-var speed := 1
-var phase := "play"          # play | closing | bilan | faillite
-var money := 5000.0
+var t: float:
+	get: return TimeManager.t
+	set(v): TimeManager.t = v
+var day: int:
+	get: return TimeManager.day
+	set(v): TimeManager.day = v
+var speed: int:
+	get: return TimeManager.speed
+	set(v): TimeManager.speed = v
+var phase: String:
+	get: return TimeManager.phase
+	set(v): TimeManager.phase = v
+var money: float:
+	get: return EconomyManager.money
+	set(v): EconomyManager.money = v
+var st: Dictionary:
+	get: return EconomyManager.st
+	set(v): EconomyManager.st = v
+var reviews: Array:
+	get: return PrestigeManager.reviews
+var world: Node2D
+var vp: SubViewport
+var cam: Camera2D
+const VIEW := Vector2(512, 384)
 var machines: Array = []
 var clients: Array = []
 var queue: Array = []
@@ -23,8 +42,6 @@ var lobby: Array = []
 var puddles: Array = []
 var arrivals: Array = []
 var arr_i := 0
-var st: Dictionary = {}
-var reviews: Array = []
 var solid := {}
 var astar: AStarGrid2D
 var ents: Node2D
@@ -43,10 +60,11 @@ var sign_letters: Array = []
 var flicker := 0.0
 
 func _ready() -> void:
-	position = ROOM
+	if not GameManager.resume:
+		GameManager.new_game(GameManager.difficulty)
+	GameManager.resume = false
+	_build_viewport()
 	_build_table()
-	for i in 10:
-		reviews.append(1)
 	_build_world()
 	_start_day()
 	if not auto:
@@ -86,10 +104,10 @@ func reduction(mult: int) -> float:
 
 func _build_world() -> void:
 	var view := RoomView.new()
-	add_child(view)
+	world.add_child(view)
 	ents = Node2D.new()
 	ents.y_sort_enabled = true
-	add_child(ents)
+	world.add_child(ents)
 	# murs et obstacles
 	solid.clear()
 	for y in 12:
@@ -112,7 +130,7 @@ func _build_world() -> void:
 	_add_prop("bin", Vector2i(14, 2))
 	var board := UI.nine("ui_panel_slim", Rect2(7 * 32 + 16 - 90, 12, 180, 44), 8)
 	board.z_index = -16
-	add_child(board)
+	world.add_child(board)
 	var seq := ["C", "A", "S", "I", "N", "O"]
 	for i in seq.size():
 		var ls := Sprite2D.new()
@@ -121,7 +139,7 @@ func _build_world() -> void:
 		ls.scale = Vector2(0.5, 0.5)
 		ls.position = Vector2(7 * 32 + 16 - 86 + i * 28, 8)
 		ls.z_index = -15
-		add_child(ls)
+		world.add_child(ls)
 		sign_letters.append({"s": ls, "ch": seq[i]})
 	var sl := PointLight2D.new()
 	sl.texture = UI.tex("light")
@@ -129,17 +147,17 @@ func _build_world() -> void:
 	sl.energy = 0.9
 	sl.texture_scale = 1.6
 	sl.position = Vector2(8 * 32, 40)
-	add_child(sl)
+	world.add_child(sl)
 	var lamp := PointLight2D.new()
 	lamp.texture = UI.tex("light")
 	lamp.color = Color("ffcf80")
 	lamp.energy = 0.5
 	lamp.texture_scale = 2.4
 	lamp.position = Vector2(8 * 32, 6 * 32)
-	add_child(lamp)
+	world.add_child(lamp)
 	var cm := CanvasModulate.new()
 	cm.color = Color(0.52, 0.46, 0.66)
-	add_child(cm)
+	world.add_child(cm)
 	# machines
 	var n_owned: int = int(Data.g("machines.nombre"))
 	for i in SLOTS.size():
@@ -208,9 +226,7 @@ func _start_day() -> void:
 	t = 0.0
 	arr_i = 0
 	phase = "play"
-	st = {"arrivees": 0, "servis": 0, "perdus_trop_cher": 0, "perdus_file": 0, "perdus_plein": 0,
-		"perdus_vidage": 0, "incidents": 0, "pannes": 0, "tours": 0, "mises": 0.0, "gains": 0.0,
-		"plaisir": 0, "frustres": 0, "gagnants": 0, "gros_gains": 0}
+	EconomyManager.new_day_stats()
 	_gen_arrivals()
 	leak_t = Data.rng.randf_range(100, 180)
 
@@ -239,8 +255,7 @@ func _gen_arrivals() -> void:
 	arrivals.sort()
 
 func clock_text() -> String:
-	var m := int(570 + t) % 1440
-	return "%02d:%02d" % [m / 60, m % 60]
+	return TimeManager.clock_text()
 
 func n_owned() -> int:
 	var n := 0
@@ -253,6 +268,7 @@ func _process(delta: float) -> void:
 	if auto:
 		return
 	_actions(delta)
+	cam.position = player.position
 	flicker -= delta
 	if flicker <= 0.0:
 		flicker = randf_range(0.05, 0.5)
@@ -454,9 +470,7 @@ func depart(c: Client, raison: String) -> void:
 		if raison == "ruine":
 			p = mini(p, int(Data.g("clients.plaisir_ruine_max")))
 		st["plaisir"] += p
-		reviews.append(p)
-		if reviews.size() > 60:
-			reviews.pop_front()
+		PrestigeManager.add_review(p)
 		if c.max_frust >= 85.0:
 			st["frustres"] += 1
 		if profit < 0:
@@ -516,7 +530,7 @@ func _spawn_puddle() -> void:
 		s.offset = Vector2(-16, -16)
 		s.position = center_of(c)
 		s.z_index = -10
-		add_child(s)
+		world.add_child(s)
 		puddles.append({"tile": c, "node": s})
 		msg("Une fuite au plafond : flaque à éponger.", UI.CYAN)
 		UI.sfx("ding", 0.7, -10.0)
@@ -602,10 +616,7 @@ func _end_day() -> void:
 	var base: float = brut - charges
 	var taxe: float = maxf(0.0, base) * cf["taxe"]
 	money -= charges + taxe
-	var avg := 0.0
-	for r in reviews:
-		avg += r
-	avg /= reviews.size()
+	var avg := PrestigeManager.rating()
 	last_bilan = {"jour": JOURS_LONG[day % 7], "num": day + 1, "brut": brut, "charges": charges, "taxe": taxe,
 		"net": base - taxe, "net_avant_taxe": base, "caisse": money, "rating": avg, "st": st.duplicate()}
 	phase = "bilan"
@@ -636,7 +647,7 @@ func _popup(pos: Vector2, text: String, col: Color) -> void:
 	var l := UI.label(text, 1, col)
 	l.position = pos - Vector2(20, 0)
 	l.z_index = 100
-	add_child(l)
+	world.add_child(l)
 	var tw := create_tween()
 	tw.tween_property(l, "position:y", l.position.y - 22, 1.0)
 	tw.parallel().tween_property(l, "modulate:a", 0.0, 1.0).set_delay(0.5)
@@ -651,6 +662,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if e.is_action_pressed("pause"):
 		speed = 0 if speed != 0 else 1
+	elif e.is_action_pressed("speed0"):
+		speed = 0
 	elif e.is_action_pressed("speed1"):
 		speed = 1
 	elif e.is_action_pressed("speed2"):
@@ -691,3 +704,45 @@ func _actions(delta: float) -> void:
 			hud.open_repair(o["ref"])
 		elif o["type"] == "buy":
 			buy_machine(o["ref"])
+
+# ------------------------------------------------------------------ vue (sous-viewport + caméra)
+func _build_viewport() -> void:
+	var c := SubViewportContainer.new()
+	c.position = ROOM
+	c.size = VIEW
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(c)
+	vp = SubViewport.new()
+	vp.size = Vector2i(int(VIEW.x), int(VIEW.y))
+	vp.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	vp.handle_input_locally = false
+	vp.gui_disable_input = true
+	c.add_child(vp)
+	world = Node2D.new()
+	vp.add_child(world)
+	cam = Camera2D.new()
+	cam.limit_left = 0
+	cam.limit_top = 0
+	cam.limit_right = 512
+	cam.limit_bottom = 384
+	cam.position_smoothing_enabled = false
+	world.add_child(cam)
+	cam.make_current()
+
+func set_zoom(z: int) -> void:
+	cam.zoom = Vector2(z, z)
+
+func world_to_screen(p: Vector2) -> Vector2:
+	return (p - cam.get_screen_center_position()) * cam.zoom.x + VIEW / 2.0 + ROOM
+
+func screen_to_world(sp: Vector2) -> Vector2:
+	return (sp - ROOM - VIEW / 2.0) / cam.zoom.x + cam.get_screen_center_position()
+
+func _input(e: InputEvent) -> void:
+	if auto or hud == null or minigame_open or hud.bilan_open:
+		return
+	if e is InputEventMouseButton and e.pressed:
+		if e.button_index == MOUSE_BUTTON_WHEEL_UP:
+			set_zoom(2)
+		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			set_zoom(1)

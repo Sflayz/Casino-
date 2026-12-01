@@ -24,7 +24,7 @@ var facing := 0
 var anim := 0.0
 var spr: Sprite2D
 var bubble: Sprite2D
-const SPEED := 56.0
+const SPEED := 75.0
 
 func setup(game, prof: String, kk: float, b: float, p: float) -> void:
 	g = game

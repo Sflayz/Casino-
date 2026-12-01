@@ -106,7 +106,7 @@ func setup(game) -> void:
 	log_l = UI.label("", 1, UI.CREAM)
 	log_l.position = Vector2(24, 450)
 	add_child(log_l)
-	var help := UI.label("ZQSD / flèches : bouger\nE : agir (maintenir pour la caisse et les flaques)\nP : pause   1 2 3 : vitesse", 1, UI.DIM)
+	var help := UI.label("ZQSD / flèches : bouger     E : agir\nMaintenir E : caisse et flaques\nEspace : pause     1 2 3 4 : pause x1 x2 x4\nMolette : zoom x1 / x2", 1, UI.DIM)
 	help.position = Vector2(690, 450)
 	add_child(help)
 	# --- invite d'action
@@ -123,7 +123,7 @@ func setup(game) -> void:
 func _process(delta: float) -> void:
 	if g == null:
 		return
-	var m := int(570 + g.t) % 1440
+	var m := TimeManager.minute_of_day()
 	clock_l.text = "%02d:%02d" % [m / 60, m % 60]
 	day_l.text = g.JOURS_LONG[g.day % 7]
 	fast_l.visible = g.idle_fast
@@ -131,10 +131,7 @@ func _process(delta: float) -> void:
 	money_shown = lerpf(money_shown, g.money, minf(1.0, delta * 8.0))
 	money_l.text = Data.money(money_shown)
 	money_l.add_theme_color_override("font_color", UI.RED if g.money < 1500.0 else UI.GOLD_L)
-	var avg := 0.0
-	for r in g.reviews:
-		avg += r
-	avg /= g.reviews.size()
+	var avg := PrestigeManager.rating()
 	stars.set_value(avg)
 	rating_l.text = "%.1f  Plaisir" % avg
 	for i in 4:
@@ -203,7 +200,7 @@ func _update_prompt() -> void:
 	var txt: String = key + o["prompt"]
 	prompt_l.text = txt
 	var w := 8 + txt.length() * 7
-	var p: Vector2 = g.player.position + g.ROOM + Vector2(-w / 2.0, -52)
+	var p: Vector2 = g.world_to_screen(g.player.position) + Vector2(-w / 2.0, -52 * g.cam.zoom.x)
 	p.x = clampf(p.x, 232, 728 - w)
 	prompt_bg.size = Vector2(w + 8, 22)
 	prompt_bg.position = p - Vector2(4, 5)

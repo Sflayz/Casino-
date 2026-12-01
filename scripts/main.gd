@@ -20,7 +20,7 @@ func _inputs() -> void:
 	var map := {
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 		"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN],
-		"interact": [KEY_E], "pause": [KEY_P], "speed1": [KEY_1], "speed2": [KEY_2], "speed4": [KEY_3],
+		"interact": [KEY_E], "pause": [KEY_SPACE, KEY_P], "speed0": [KEY_1], "speed1": [KEY_2], "speed2": [KEY_3], "speed4": [KEY_4],
 	}
 	for a in map:
 		if not InputMap.has_action(a):

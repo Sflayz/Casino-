@@ -5,7 +5,7 @@ var anim := 0.0
 var moving := false
 var working := false
 var spr: Sprite2D
-const SPEED := 96.0
+const SPEED := 120.0
 
 func setup(game, pos: Vector2) -> void:
 	g = game

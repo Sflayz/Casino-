@@ -1,0 +1,20 @@
+extends Node
+# État global : difficulté, réglages, démarrage d'une nouvelle partie.
+var difficulty := "standard"
+var chapter := 1
+var resume := false
+var settings := {"vol_master": 0.8, "vol_music": 0.7, "vol_sfx": 0.9, "slow_on_minigame": true}
+const DIFFS := {
+	"detendu": {"capital": 8000.0, "file": 1.5, "pannes": 0.75, "frust": 0.75, "couts": 1.0},
+	"standard": {"capital": 5000.0, "file": 1.0, "pannes": 1.0, "frust": 1.0, "couts": 1.0},
+	"magnat": {"capital": 3000.0, "file": 1.0, "pannes": 1.0, "frust": 1.0, "couts": 1.2},
+}
+
+func diff() -> Dictionary:
+	return DIFFS[difficulty]
+
+func new_game(d: String = "standard") -> void:
+	difficulty = d
+	TimeManager.reset()
+	EconomyManager.reset(diff()["capital"])
+	PrestigeManager.reset()

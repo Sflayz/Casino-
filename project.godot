@@ -12,6 +12,11 @@ config/icon="res://assets/icon.png"
 
 Data="*res://scripts/data.gd"
 UI="*res://scripts/ui.gd"
+GameManager="*res://scripts/game_manager.gd"
+TimeManager="*res://scripts/time_manager.gd"
+EconomyManager="*res://scripts/economy_manager.gd"
+PrestigeManager="*res://scripts/prestige_manager.gd"
+SaveManager="*res://scripts/save_manager.gd"
 
 [display]
 

@@ -24,6 +24,12 @@ var repair_t := 0.0
 var repair_w := 300.0
 var bilan_ui: Control
 var money_shown := 5000.0
+var card: Control
+var force_client = null
+var card_l: Label
+var card_bar: PxBar
+var card_syms: Array = []
+const PROF_NOM := {"curieux": "Curieux", "habitue": "Habitué", "mauvais_perdant": "Mauvais perdant", "voyageur": "Voyageur d'affaires", "vip": "Flambeur"}
 
 func setup(game) -> void:
 	g = game
@@ -82,6 +88,9 @@ func setup(game) -> void:
 		row["name"] = UI.label("", 1, UI.CREAM)
 		row["name"].position = Vector2(38, y)
 		add_child(row["name"])
+		row["last"] = UI.label("", 1, UI.DIM)
+		row["last"].position = Vector2(112, y)
+		add_child(row["last"])
 		row["bar"] = PxBar.new(170, "ui_bar_pink", 8)
 		row["bar"].position = Vector2(38, y + 15)
 		add_child(row["bar"])
@@ -159,6 +168,7 @@ func _process(delta: float) -> void:
 		lines += "%s  %s\n" % [e["t"], e["txt"]]
 	log_l.text = lines
 	_update_prompt()
+	_update_card()
 	if repair_ui != null:
 		_update_repair(delta)
 
@@ -167,6 +177,7 @@ func _update_machines() -> void:
 		var m: Machine = g.machines[i]
 		var row: Dictionary = mach_rows[i]
 		if not m.owned:
+			row["last"].text = ""
 			row["name"].text = "n°%d  — emplacement libre" % (i + 1)
 			row["dot"].color = Color("4a3a44")
 			row["bar"].visible = false
@@ -188,6 +199,17 @@ func _update_machines() -> void:
 			row["bar"].set_value(0.0)
 		row["name"].text = txt
 		row["dot"].color = col
+		var lt := ""
+		var lc: Color = UI.DIM
+		if m.occupant != null and m.state != "broken":
+			lt = "mise %d €" % int(m.occupant.pend_mise)
+			if not m.history.is_empty():
+				var h: Dictionary = m.history[m.history.size() - 1]
+				var d: float = h["gain"] - h["mise"]
+				lt += "  " + ("+%d" % int(d) if d > 0 else ("%d" % int(d) if d < 0 else "±0"))
+				lc = UI.GREEN if d > 0 else (UI.RED if d < 0 else UI.DIM)
+		row["last"].text = lt
+		row["last"].add_theme_color_override("font_color", lc)
 
 func _update_prompt() -> void:
 	var o: Dictionary = g.work_target
@@ -211,6 +233,65 @@ func _update_prompt() -> void:
 	if prog.visible:
 		prog.position = p + Vector2(w / 2.0 - 30, 20)
 		prog.set_value(g.work_progress / o["hold"])
+
+# ------------------------------------------------------------------ fiche d'inspection (survol)
+func _hovered_client():
+	if force_client != null and is_instance_valid(force_client):
+		return force_client
+	var mp := get_viewport().get_mouse_position()
+	if mp.x < 224 or mp.x > 736 or mp.y < 48 or mp.y > 432:
+		return null
+	var w: Vector2 = g.screen_to_world(mp)
+	var best = null
+	var bd := 18.0
+	for c in g.clients:
+		if c.state != Client.S.PLAY and c.state != Client.S.TO_MACHINE and c.state != Client.S.QUEUE and c.state != Client.S.LOBBY:
+			continue
+		var d: float = (c.position + Vector2(0, -14)).distance_to(w)
+		if d < bd:
+			bd = d
+			best = c
+	if best == null:
+		for m in g.machines:
+			if m.owned and m.occupant != null and Rect2(m.position + Vector2(-16, -40), Vector2(32, 44)).has_point(w):
+				best = m.occupant
+	return best
+
+func _update_card() -> void:
+	if card == null:
+		card = Control.new()
+		card.visible = false
+		card.z_index = 100
+		add_child(card)
+		card.add_child(UI.panel(Rect2(0, 0, 176, 128), "ui_panel_slim", 8))
+		card_l = UI.label("", 1, UI.CREAM)
+		card_l.position = Vector2(10, 8)
+		card.add_child(card_l)
+		card_bar = PxBar.new(156, "ui_bar_pink", 8)
+		card_bar.position = Vector2(10, 78)
+		card.add_child(card_bar)
+	var c = null if (bilan_open or g.minigame_open) else _hovered_client()
+	card.visible = c != null
+	if c == null:
+		return
+	var net: float = c.budget - c.budget0
+	var lines := "%s\nBudget : %d / %d €\n" % [PROF_NOM.get(c.profil, c.profil).to_upper(), int(c.budget), int(c.budget0)]
+	if c.machine != null and c.state == Client.S.PLAY:
+		lines += "Mise : %d €\n" % int(c.pend_mise)
+		var hist := ""
+		for h in c.machine.history:
+			hist += ("+" if h["mult"] > 1 else ("=" if h["mult"] == 1 else "-")) + " "
+		lines += "Tours : %s\n" % (hist if hist != "" else "—")
+	else:
+		lines += "Pas encore au jeu\n\n"
+	lines += "Frustration : %d %%\n\n\n" % int(c.frust)
+	lines += "Session : %s%d €" % ["+" if net >= 0 else "", int(net)]
+	card_l.text = lines
+	card_bar.set_value(c.frust / 100.0)
+	var mp := get_viewport().get_mouse_position()
+	if force_client != null:
+		mp = g.world_to_screen(c.position)
+	card.position = Vector2(clampf(mp.x + 16, 232, 728 - 176), clampf(mp.y + 12, 52, 428 - 128))
 
 # ------------------------------------------------------------------ mini-jeu de réparation
 func open_repair(m) -> void:

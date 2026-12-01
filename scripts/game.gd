@@ -45,6 +45,9 @@ var arr_i := 0
 var solid := {}
 var astar: AStarGrid2D
 var ents: Node2D
+var cm: CanvasModulate
+var door_light: Sprite2D
+var shake := 0.0
 var player: Player
 var hud
 var cum_table: Array = []
@@ -155,9 +158,16 @@ func _build_world() -> void:
 	lamp.texture_scale = 2.4
 	lamp.position = Vector2(8 * 32, 6 * 32)
 	world.add_child(lamp)
-	var cm := CanvasModulate.new()
+	cm = CanvasModulate.new()
 	cm.color = Color(0.52, 0.46, 0.66)
 	world.add_child(cm)
+	door_light = Sprite2D.new()
+	door_light.texture = UI.tex("doorlight")
+	door_light.centered = false
+	door_light.scale = Vector2(2, 2)
+	door_light.position = Vector2(DOOR.x * 32 - 16, DOOR.y * 32 - 48)
+	door_light.z_index = 50
+	world.add_child(door_light)
 	# machines
 	var n_owned: int = int(Data.g("machines.nombre"))
 	for i in SLOTS.size():
@@ -268,7 +278,13 @@ func _process(delta: float) -> void:
 	if auto:
 		return
 	_actions(delta)
+	_daylight()
 	cam.position = player.position
+	if shake > 0.0:
+		shake = maxf(0.0, shake - delta * 14.0)
+		cam.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
+	else:
+		cam.offset = Vector2.ZERO
 	flicker -= delta
 	if flicker <= 0.0:
 		flicker = randf_range(0.05, 0.5)
@@ -407,6 +423,77 @@ func _assign_machines() -> void:
 			c.set_bubble(-1)
 			c.go_to(Vector2i(m.tile.x, m.tile.y + 1))
 
+const DAY_KEYS := [[0.0, Color(0.46, 0.42, 0.64)], [540.0, Color(0.50, 0.45, 0.65)], [600.0, Color(0.84, 0.76, 0.80)], [960.0, Color(0.80, 0.70, 0.74)], [1140.0, Color(0.60, 0.46, 0.60)], [1260.0, Color(0.48, 0.42, 0.64)], [1440.0, Color(0.46, 0.42, 0.64)]]
+
+func _daylight() -> void:
+	var m := float(TimeManager.minute_of_day())
+	var col: Color = DAY_KEYS[0][1]
+	for i in DAY_KEYS.size() - 1:
+		var a: Array = DAY_KEYS[i]
+		var b: Array = DAY_KEYS[i + 1]
+		if m >= a[0] and m <= b[0]:
+			col = (a[1] as Color).lerp(b[1], (m - a[0]) / (b[0] - a[0]))
+			break
+	cm.color = col
+	var sun := clampf((col.r - 0.5) / 0.3, 0.0, 1.0)
+	door_light.modulate.a = sun * 0.55
+
+# ---- particules
+func fx(kind: String, pos: Vector2, amount := 14) -> void:
+	if auto:
+		return
+	var p := CPUParticles2D.new()
+	p.position = pos
+	p.emitting = true
+	p.one_shot = true
+	p.explosiveness = 0.9
+	p.amount = amount
+	p.z_index = 150
+	p.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	match kind:
+		"coins":
+			p.texture = UI.tex("coin_one")
+			p.direction = Vector2(0, -1)
+			p.spread = 50.0
+			p.initial_velocity_min = 70.0
+			p.initial_velocity_max = 130.0
+			p.gravity = Vector2(0, 260)
+			p.lifetime = 1.0
+		"sparks":
+			p.direction = Vector2(0, -1)
+			p.spread = 180.0
+			p.initial_velocity_min = 30.0
+			p.initial_velocity_max = 90.0
+			p.gravity = Vector2(0, 160)
+			p.lifetime = 0.5
+			p.scale_amount_min = 1.5
+			p.scale_amount_max = 2.0
+			p.color = Color("ffe27a")
+		"smoke":
+			p.texture = UI.tex("smoke")
+			p.direction = Vector2(0, -1)
+			p.spread = 25.0
+			p.initial_velocity_min = 8.0
+			p.initial_velocity_max = 18.0
+			p.gravity = Vector2(0, -6)
+			p.lifetime = 2.0
+			p.explosiveness = 0.2
+			p.scale_amount_min = 0.8
+			p.scale_amount_max = 1.6
+			p.color = Color(1, 1, 1, 0.55)
+		"dust":
+			p.direction = Vector2(0, -1)
+			p.spread = 90.0
+			p.initial_velocity_min = 6.0
+			p.initial_velocity_max = 16.0
+			p.gravity = Vector2.ZERO
+			p.lifetime = 0.8
+			p.scale_amount_min = 1.0
+			p.scale_amount_max = 1.5
+			p.color = Color(0.8, 0.75, 0.7, 0.6)
+	ents.add_child(p)
+	get_tree().create_timer(p.lifetime + 0.6).timeout.connect(p.queue_free)
+
 func on_turn(c: Client, m: Machine, mise: float, mult: int) -> void:
 	money += mise - mise * mult
 	st["tours"] += 1
@@ -415,8 +502,11 @@ func on_turn(c: Client, m: Machine, mise: float, mult: int) -> void:
 	UI.sfx("spin", 1.0, -16.0)
 	if mult > 0:
 		var gain := mise * mult
-		_popup(m.position + Vector2(0, -34), "+%d €" % int(gain), UI.GREEN if mult < 10 else UI.GOLD_L)
+		if gain >= 150.0:
+			_popup(m.position + Vector2(0, -78), "+%d €" % int(gain), UI.GOLD_L)
 		m.win_flash(mult >= 10)
+		if mult >= 3:
+			fx("coins", m.position + Vector2(0, -6), 8 if mult < 10 else 24)
 		UI.sfx("jackpot" if mult >= 10 else "win", 1.0, -10.0)
 		if mult >= 10:
 			msg("Gros gain ! x%d sur la machine %d." % [mult, m.idx + 1], UI.GOLD_L)
@@ -433,6 +523,8 @@ func breakdown(c: Client, m: Machine) -> void:
 	lobby.insert(0, c)
 	_lobby_wander(c)
 	UI.sfx("break")
+	fx("sparks", m.position + Vector2(0, -26), 16)
+	fx("smoke", m.position + Vector2(0, -36), 6)
 	msg("Panne ! La machine %d crache des étincelles." % (m.idx + 1), UI.RED)
 
 func incident(c: Client) -> void:
@@ -447,6 +539,9 @@ func incident(c: Client) -> void:
 		if o != c and o.state == Client.S.PLAY and Data.rng.randf() < fr["voisins_part"]:
 			o.bump(fr["voisins_incident"] * o.k)
 	UI.sfx("angry")
+	shake = 5.0
+	fx("sparks", m.position + Vector2(0, -26), 24)
+	fx("smoke", m.position + Vector2(0, -36), 10)
 	msg("Un client pète un plomb : machine %d hors service." % (m.idx + 1), UI.RED)
 	depart(c, "incident")
 

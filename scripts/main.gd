@@ -132,6 +132,10 @@ func _shot(args: PackedStringArray) -> void:
 		g._spawn_puddle()
 		g._spawn_puddle()
 		if scene == "game":
+			for c in g.clients:
+				if c.state == Client.S.PLAY:
+					g.hud.force_client = c
+					break
 			g.player.position = Vector2(8 * 32 + 16, 6 * 32 + 16)
 	for i in 12:
 		await get_tree().process_frame

@@ -166,8 +166,11 @@ def machine_frame(state, f):
             c = (200, 40, 40) if (i * 3 + f) % 4 == 0 else (60, 30, 30)
         rect(im, bx - 1, 3, bx + 1, 4, c)
     # écran
-    rect(im, 3, 11, 28, 24, (22, 16, 22))
-    rect(im, 4, 12, 27, 23, (10, 8, 26))
+    rect(im, 3, 11, 28, 24, (60, 34, 30))
+    scr = {"idle": (150, 130, 110), "active": (250, 238, 200), "win": (255, 248, 190), "broken": (14, 12, 18)}[state]
+    rect(im, 4, 12, 27, 23, scr)
+    if state in ("active", "win"):
+        rect(im, 4, 12, 27, 13, shade(scr, 0.9)); rect(im, 4, 22, 27, 23, shade(scr, 0.85))
     if state == "broken":
         for y in range(12, 24):
             for x in range(4, 28):
@@ -184,7 +187,7 @@ def machine_frame(state, f):
     # séparations de rouleaux
     if state != "broken":
         for x in (11, 19):
-            rect(im, x, 12, x, 23, (30, 26, 48))
+            rect(im, x, 12, x, 23, (150, 90, 70))
     # panneau de commandes
     rect(im, 4, 27, 27, 32, (70, 56, 54))
     rect(im, 4, 27, 27, 27, (110, 90, 84))
@@ -192,6 +195,15 @@ def machine_frame(state, f):
     rect(im, 12, 29, 15, 30, (240, 200, 70) if state != "broken" else (90, 80, 50))
     rect(im, 18, 29, 21, 30, (70, 190, 90) if state != "broken" else (40, 70, 50))
     rect(im, 24, 28, 25, 31, (15, 12, 16))   # fente à pièces
+    # levier (tiré quand la machine tourne : frame 1)
+    pulled = state == "active" and f == 1
+    rect(im, 28, 18, 29, 25, (70, 54, 52))
+    if pulled:
+        rect(im, 30, 20, 30, 27, (190, 190, 200)); rect(im, 29, 27, 31, 29, (230, 50, 60)); px(im, 29, 27, (255, 160, 160))
+    else:
+        rect(im, 30, 10, 30, 20, (190, 190, 200)); rect(im, 29, 7, 31, 9, (230, 50, 60)); px(im, 29, 7, (255, 160, 160))
+    if state == "broken":
+        pass
     # bac
     rect(im, 8, 33, 23, 35, (24, 18, 22))
     if state == "win":

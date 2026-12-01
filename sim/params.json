@@ -1,0 +1,91 @@
+{
+  "_lisez_moi": "Toutes les valeurs réglables de la simulation. Les clés qui commencent par _ sont des notes (ignorées par le code). 'GDD' = valeur tirée du GDD. 'HYPOTHESE' = inventée parce que le GDD ne dit rien : à tester. Version alignée sur le GDD v19 (valeurs de départ à tester au prototype).",
+  "tresorerie_depart": 5000,
+  "horaire": {
+    "_note": "GDD : 09h30 -> 03h30, vidage forcé 04h15. Temps en minutes depuis 09h30 (1 s réelle = 1 min de jeu).",
+    "fermeture_portes_min": 1080,
+    "vidage_force_min": 1125
+  },
+  "machines": {
+    "_note": "GDD : Rouillée 777 (350 EUR, RTP 92 %, panne 2,5 % par tranche de 10 parties, 2,4 min par tour, gain max x25). nombre = machines en état de marche.",
+    "nombre": 3,
+    "prix": 350,
+    "rtp": 0.92,
+    "rtp_ref": 0.92,
+    "tour_minutes": 2.4,
+    "panne_par_10_tours": 0.025,
+    "mise_min": 5,
+    "mise_pas": 1,
+    "electricite_mois": 20,
+    "_note_table": "HYPOTHESE : table de gains [multiplicateur, probabilité]. Le RTP réel est recalé automatiquement sur 'rtp'.",
+    "table_gains": [[1, 0.22], [2, 0.1], [3, 0.05], [5, 0.03], [10, 0.012], [25, 0.0032]]
+  },
+  "reparation": {
+    "_note": "GDD : technicien 4 à 8 s (= min de jeu). HYPOTHESE : joueur seul = 10 min.",
+    "delai_joueur_min": 10,
+    "delai_technicien_min": 6,
+    "cout_pieces_panne": 0,
+    "cout_pieces_incident": 0
+  },
+  "clients": {
+    "_note": "GDD 0-1 étoile : 20 à 30 clients/jour. Mise = 2 à 5 % du budget actuel (GDD). trop_cher_pct : un client refuse de jouer si la mise min dépasse ce % de son budget (GDD : 'mise élevée filtre les petits budgets', seuil HYPOTHESE). plaisir_ruine_max : plafond de la note Plaisir d'un client ruiné (règle ajoutée v19).",
+    "par_jour": [20, 30],
+    "mise_pct": [0.02, 0.05],
+    "sortie_gain": 1.8,
+    "sortie_duree_h": 2.0,
+    "gros_gain_mult": 10,
+    "trop_cher_pct": 0.10,
+    "plaisir_ruine_max": 3,
+    "profils": {
+      "curieux": {"part": 0.75, "budget": [50, 150], "k_frustration": 1.0},
+      "habitue": {"part": 0.2, "budget": [200, 600], "k_frustration": 1.0},
+      "mauvais_perdant": {"part": 0.05, "budget": [150, 500], "k_frustration": 1.8}
+    }
+  },
+  "affluence": {
+    "_note": "GDD : lun/mar -30 %. v19 : bonus Ven/Sam coupé au Ch.1 (3 machines), le GDD le réactive à 5+ machines. Dimanche ramené à 1.0 au Ch.1 (v18 : 1.2, hypothèse).",
+    "jours": {"Lun": 0.7, "Mar": 0.7, "Mer": 1.0, "Jeu": 1.0, "Ven": 1.0, "Sam": 1.0, "Dim": 1.0},
+    "courbe": [[0, 150, 0.5], [150, 330, 1.0], [330, 570, 1.0], [570, 930, 2.5], [930, 1080, 1.2]]
+  },
+  "attente": {
+    "_note": "v19 : un client sans machine libre attend debout, 20 min sans pénalité puis +1 %/5 min, part à 45 min (-1 étoile Personnel).",
+    "politique": "attendre",
+    "grace_min": 20,
+    "patience_max_min": 45,
+    "frust_par_5min": 1.0
+  },
+  "frustration": {
+    "_note": "v19 : +3 % par tour perdu (GDD v18 : +4 %), pénalité RTP 1,0 %/pt (GDD v18 : 1,5 ; 0,5 testé : baisser le RTP devient gratuit). Gains -10 % à -30 %, panne +15 %, incident à 100 % (voisins +10 %).",
+    "par_perte": 3.0,
+    "par_point_rtp": 1.0,
+    "reduction_gain": {"2": 10, "3": 15, "5": 20, "10": 30, "25": 30},
+    "panne_en_partie": 15,
+    "voisins_incident": 10,
+    "voisins_part": 0.5
+  },
+  "employes": {
+    "_note": "GDD : caissier 80 EUR/jour, technicien 100 EUR/jour. La simulation suppose la caisse toujours tenue.",
+    "caissier": 0,
+    "technicien": 0,
+    "salaire_caissier": 80,
+    "salaire_technicien": 100
+  },
+  "charges": {
+    "_note": "GDD : loyer 450 EUR/mois, 1 semaine = 1 mois = 7 jours, taxes 12 % du bénéfice net positif du mois.",
+    "loyer_mois": 450,
+    "jours_par_mois": 7,
+    "taxe": 0.12
+  },
+  "balayages": {
+    "machines.nombre": [1, 2, 3, 4, 5, 6],
+    "machines.rtp": [0.85, 0.88, 0.9, 0.92, 0.95],
+    "frustration.par_point_rtp": [0.5, 1.0, 1.5],
+    "clients.sortie_duree_h": [1.5, 2.0, 3.0],
+    "machines.mise_min": [1, 5, 10],
+    "clients.trop_cher_pct": [0.05, 0.10, 0.20],
+    "frustration.par_perte": [2.0, 3.0, 4.0, 6.0],
+    "clients.sortie_gain": [1.3, 1.8, 3.0],
+    "employes.technicien": [0, 1],
+    "attente.patience_max_min": [20, 45, 90, 180]
+  }
+}

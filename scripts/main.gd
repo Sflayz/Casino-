@@ -1,0 +1,196 @@
+extends Node
+var current: Node
+
+func _ready() -> void:
+	_inputs()
+	var args := OS.get_cmdline_user_args()
+	for a in args:
+		if a.begins_with("--shot="):
+			_shot(args)
+			return
+	if "--test" in args:
+		_test()
+		return
+	if "--auto" in args:
+		_auto(args)
+		return
+	_show_title()
+
+func _inputs() -> void:
+	var map := {
+		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
+		"move_up": [KEY_W, KEY_UP], "move_down": [KEY_S, KEY_DOWN],
+		"interact": [KEY_E], "pause": [KEY_P], "speed1": [KEY_1], "speed2": [KEY_2], "speed4": [KEY_3],
+	}
+	for a in map:
+		if not InputMap.has_action(a):
+			InputMap.add_action(a)
+		for k in map[a]:
+			var e := InputEventKey.new()
+			e.physical_keycode = k
+			InputMap.action_add_event(a, e)
+
+func _swap(n: Node) -> void:
+	if current != null:
+		current.queue_free()
+	current = n
+	add_child(n)
+
+func _show_title() -> void:
+	var t: Control = load("res://scripts/title.gd").new()
+	t.start.connect(_show_game)
+	_swap(t)
+
+func _show_game() -> void:
+	UI.sfx("buy")
+	var g := Game.new()
+	g.back_to_menu.connect(_show_title)
+	_swap(g)
+
+func _auto(args: PackedStringArray) -> void:
+	var days := 7
+	var seed_v := 1
+	for a in args:
+		if a.begins_with("--days="):
+			days = int(a.substr(7))
+		if a.begins_with("--seed="):
+			seed_v = int(a.substr(7))
+	Data.rng.seed = seed_v
+	var g := Game.new()
+	g.auto = true
+	add_child(g)
+	var tot := {"net": 0.0, "net_av": 0.0, "plaisir": 0.0, "servis": 0.0, "arr": 0.0, "perdus": 0.0, "frustres": 0.0}
+	for d in days:
+		var guard := 0
+		while g.phase != "bilan" and g.phase != "faillite" and guard < 100000:
+			g.step(0.1)
+			guard += 1
+		var b: Dictionary = g.last_bilan
+		var st: Dictionary = b["st"]
+		var perdus: float = st["perdus_trop_cher"] + st["perdus_file"] + st["perdus_plein"] + st["perdus_vidage"]
+		print("J%d %s arr=%d servis=%d perdus=%d net_av_taxe=%.0f net=%.0f plaisir=%.2f pannes=%d inc=%d caisse=%.0f" % [
+			d + 1, b["jour"], st["arrivees"], st["servis"], perdus, b["net_avant_taxe"], b["net"],
+			float(st["plaisir"]) / maxf(1.0, float(st["servis"])), st["pannes"], st["incidents"], b["caisse"]])
+		tot["net_av"] += b["net_avant_taxe"]
+		tot["net"] += b["net"]
+		tot["plaisir"] += st["plaisir"]
+		tot["servis"] += st["servis"]
+		tot["arr"] += st["arrivees"]
+		tot["perdus"] += perdus
+		tot["frustres"] += st["frustres"]
+		if g.phase == "faillite":
+			break
+		g.next_day()
+	print("MOYENNE net_av_taxe=%.0f net=%.0f plaisir=%.2f perdus=%.0f%% frustres=%.0f%%" % [
+		tot["net_av"] / days, tot["net"] / days, tot["plaisir"] / maxf(1.0, tot["servis"]),
+		100.0 * tot["perdus"] / maxf(1.0, tot["arr"]), 100.0 * tot["frustres"] / maxf(1.0, tot["servis"])])
+	get_tree().quit()
+
+func _shot(args: PackedStringArray) -> void:
+	var path := "/tmp/shot.png"
+	var scene := "game"
+	var at := 300.0
+	var puddle := false
+	var seed_v := 5
+	for a in args:
+		if a.begins_with("--shot="):
+			path = a.substr(7)
+		if a.begins_with("--scene="):
+			scene = a.substr(8)
+		if a.begins_with("--at="):
+			at = float(a.substr(5))
+		if a.begins_with("--seed="):
+			seed_v = int(a.substr(7))
+	Data.rng.seed = seed_v
+	if scene == "live":
+		var lg := Game.new()
+		add_child(lg)
+		current = lg
+		var wait := 12.0
+		for a in args:
+			if a.begins_with("--wait="):
+				wait = float(a.substr(7))
+		lg.speed = 1
+		await get_tree().create_timer(wait).timeout
+		print("LIVE t=", lg.t, " arrivals=", lg.arrivals.slice(0, 5), " clients=", lg.clients.size(), " first_arr=", lg.arr_i)
+	elif scene == "title":
+		_show_title()
+	else:
+		var g := Game.new()
+		g.bot = scene != "nobot"
+		add_child(g)
+		current = g
+		g.speed = 0
+		var tt := 0.0
+		while g.t < at:
+			g.step(0.1)
+		if scene == "bilan":
+			g.t = 1125.0
+			for c in g.clients.duplicate():
+				g.remove_client(c)
+			g.step(0.1)
+		g._spawn_puddle()
+		g._spawn_puddle()
+		if scene == "game":
+			g.player.position = Vector2(8 * 32 + 16, 6 * 32 + 16)
+	for i in 12:
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	img.save_png(path)
+	print("shot ", path, " ", img.get_size())
+	get_tree().quit()
+
+func _test() -> void:
+	var g := Game.new()
+	add_child(g)
+	g.speed = 0
+	var ok := true
+	# 1) caisse : un client en file, joueur au comptoir, E maintenu
+	g.step(0.1)
+	while g.queue.is_empty():
+		g.step(0.5)
+	for i in 400:
+		g.step(0.2)
+		if g.queue[0].state == Client.S.QUEUE and g.queue[0].path.is_empty():
+			break
+	g.player.position = Vector2(12 * 32 + 16, 10 * 32 + 16)
+	Input.action_press("interact")
+	var before := g.lobby.size() + g.queue.size()
+	for i in 20:
+		g._actions(0.1)
+	var served: bool = g.queue.is_empty() or g.queue[0].state != Client.S.QUEUE
+	print("TEST caisse servie: ", served, " target=", g.work_target.get("type", "-"))
+	Input.action_release("interact")
+	# 2) flaque
+	g._spawn_puddle()
+	var p: Dictionary = g.puddles[0]
+	g.player.position = g.center_of(p["tile"])
+	Input.action_press("interact")
+	for i in 20:
+		g._actions(0.1)
+	Input.action_release("interact")
+	print("TEST flaque épongée: ", not g.puddles.has(p))
+	# 3) panne + mini-jeu
+	var m: Machine = g.machines[0]
+	m.set_state("broken")
+	g.player.position = Vector2(m.tile.x * 32 + 16, m.tile.y * 32 + 48)
+	Input.action_release("interact")
+	g._actions(0.1)
+	print("TEST cible réparer: ", g.work_target.get("type", "-"))
+	g.hud.open_repair(m)
+	print("TEST mini-jeu ouvert: ", g.minigame_open)
+	g.hud.repair_needle.position.x = g.hud.repair_zone.position.x + 5
+	var ev := InputEventKey.new()
+	ev.pressed = true
+	ev.physical_keycode = KEY_E
+	g.hud._input(ev)
+	print("TEST réparée: ", m.state, " minijeu fermé: ", not g.minigame_open)
+	# 4) achat
+	g.player.position = Vector2(9 * 32 + 16, 3 * 32 + 16)
+	g._actions(0.1)
+	Input.action_press("interact")
+	g._actions(0.1)
+	Input.action_release("interact")
+	print("TEST achat machine 4: ", g.machines[3].owned, " caisse=", g.money)
+	get_tree().quit()

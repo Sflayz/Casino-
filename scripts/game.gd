@@ -1,0 +1,693 @@
+class_name Game extends Node2D
+signal back_to_menu
+const ROOM := Vector2(224, 48)
+const DOOR := Vector2i(7, 11)
+const COUNTER := Vector2i(11, 9)
+const SLOTS := [3, 5, 7, 9, 11, 13]
+const QUEUE_SPOTS := [Vector2i(12, 8), Vector2i(12, 7), Vector2i(12, 6), Vector2i(12, 5), Vector2i(12, 4)]
+const JOURS := ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"]
+const JOURS_LONG := ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"]
+
+var auto := false
+var bot := false
+var idle_fast := false
+var t := 0.0
+var day := 0
+var speed := 1
+var phase := "play"          # play | closing | bilan | faillite
+var money := 5000.0
+var machines: Array = []
+var clients: Array = []
+var queue: Array = []
+var lobby: Array = []
+var puddles: Array = []
+var arrivals: Array = []
+var arr_i := 0
+var st: Dictionary = {}
+var reviews: Array = []
+var solid := {}
+var astar: AStarGrid2D
+var ents: Node2D
+var player: Player
+var hud
+var cum_table: Array = []
+var leak_t := 120.0
+var minigame_open := false
+var log_lines: Array = []
+var last_bilan: Dictionary = {}
+var work_progress := 0.0
+var work_target: Dictionary = {}
+var bot_repair := {}
+var counter_spr: Sprite2D
+var sign_letters: Array = []
+var flicker := 0.0
+
+func _ready() -> void:
+	position = ROOM
+	_build_table()
+	for i in 10:
+		reviews.append(1)
+	_build_world()
+	_start_day()
+	if not auto:
+		hud = load("res://scripts/hud.gd").new()
+		add_child(hud)
+		hud.setup(self)
+		msg("Le Taudis ouvre. 3 machines, une caisse, une serpillière : à toi de jouer.", UI.GOLD_L)
+
+# ------------------------------------------------------------------ monde
+func _build_table() -> void:
+	var m: Dictionary = Data.g("machines")
+	var base := 0.0
+	for r in m["table_gains"]:
+		base += r[0] * r[1]
+	var k: float = m["rtp"] / base
+	var cum := 0.0
+	cum_table = []
+	for r in m["table_gains"]:
+		cum += r[1] * k
+		cum_table.append([cum, int(r[0])])
+
+func roll() -> int:
+	var r := Data.rng.randf()
+	for e in cum_table:
+		if r < e[0]:
+			return e[1]
+	return 0
+
+func reduction(mult: int) -> float:
+	var val := 0.0
+	var keys: Array = Data.g("frustration.reduction_gain").keys()
+	keys.sort_custom(func(a, b): return int(a) < int(b))
+	for key in keys:
+		if mult >= int(key):
+			val = Data.g("frustration.reduction_gain")[key]
+	return val
+
+func _build_world() -> void:
+	var view := RoomView.new()
+	add_child(view)
+	ents = Node2D.new()
+	ents.y_sort_enabled = true
+	add_child(ents)
+	# murs et obstacles
+	solid.clear()
+	for y in 12:
+		for x in 16:
+			if y < 2 or y == 11 or x == 0 or x == 15:
+				solid[Vector2i(x, y)] = true
+	solid.erase(DOOR)
+	for x in 3:
+		solid[Vector2i(COUNTER.x + x, COUNTER.y)] = true
+	solid[Vector2i(1, 2)] = true
+	solid[Vector2i(14, 2)] = true
+	# décor
+	counter_spr = Sprite2D.new()
+	counter_spr.texture = UI.tex("counter")
+	counter_spr.centered = false
+	counter_spr.offset = Vector2(-48, -29)
+	counter_spr.position = Vector2(COUNTER.x * 32 + 48, COUNTER.y * 32 + 29)
+	ents.add_child(counter_spr)
+	_add_prop("plant", Vector2i(1, 2))
+	_add_prop("bin", Vector2i(14, 2))
+	var board := UI.nine("ui_panel_slim", Rect2(7 * 32 + 16 - 90, 12, 180, 44), 8)
+	board.z_index = -16
+	add_child(board)
+	var seq := ["C", "A", "S", "I", "N", "O"]
+	for i in seq.size():
+		var ls := Sprite2D.new()
+		ls.texture = UI.tex("logo_%s%s" % [seq[i], "_off" if seq[i] in ["A", "I"] else ""])
+		ls.centered = false
+		ls.scale = Vector2(0.5, 0.5)
+		ls.position = Vector2(7 * 32 + 16 - 86 + i * 28, 8)
+		ls.z_index = -15
+		add_child(ls)
+		sign_letters.append({"s": ls, "ch": seq[i]})
+	var sl := PointLight2D.new()
+	sl.texture = UI.tex("light")
+	sl.color = UI.PINK
+	sl.energy = 0.9
+	sl.texture_scale = 1.6
+	sl.position = Vector2(8 * 32, 40)
+	add_child(sl)
+	var lamp := PointLight2D.new()
+	lamp.texture = UI.tex("light")
+	lamp.color = Color("ffcf80")
+	lamp.energy = 0.5
+	lamp.texture_scale = 2.4
+	lamp.position = Vector2(8 * 32, 6 * 32)
+	add_child(lamp)
+	var cm := CanvasModulate.new()
+	cm.color = Color(0.52, 0.46, 0.66)
+	add_child(cm)
+	# machines
+	var n_owned: int = int(Data.g("machines.nombre"))
+	for i in SLOTS.size():
+		var m := Machine.new()
+		ents.add_child(m)
+		m.setup(self, i, Vector2i(SLOTS[i], 2), i < n_owned)
+		machines.append(m)
+		if i < n_owned:
+			solid[m.tile] = true
+	_rebuild_astar()
+	player = Player.new()
+	ents.add_child(player)
+	player.setup(self, Vector2(12 * 32 + 16, 10 * 32 + 16))
+	if auto:
+		player.visible = false
+
+func _add_prop(n: String, tile: Vector2i) -> void:
+	var s := Sprite2D.new()
+	s.texture = UI.tex(n)
+	s.centered = false
+	s.offset = Vector2(-16, -29)
+	s.position = Vector2(tile.x * 32 + 16, tile.y * 32 + 29)
+	ents.add_child(s)
+
+func _rebuild_astar() -> void:
+	astar = AStarGrid2D.new()
+	astar.region = Rect2i(0, 0, 16, 12)
+	astar.cell_size = Vector2(1, 1)
+	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
+	astar.update()
+	for c in solid.keys():
+		astar.set_point_solid(c, true)
+
+func tile_of(p: Vector2) -> Vector2i:
+	return Vector2i(int(floor(p.x / 32.0)), int(floor(p.y / 32.0)))
+
+func center_of(c: Vector2i) -> Vector2:
+	return Vector2(c.x * 32 + 16, c.y * 32 + 16)
+
+func find_path(a: Vector2i, b: Vector2i) -> Array:
+	a = Vector2i(clampi(a.x, 0, 15), clampi(a.y, 0, 11))
+	if astar.is_point_solid(a):
+		astar.set_point_solid(a, false)
+		var p: Array = astar.get_id_path(a, b)
+		astar.set_point_solid(a, true)
+		return _to_px(p)
+	return _to_px(astar.get_id_path(a, b))
+
+func _to_px(ids: Array) -> Array:
+	var out: Array = []
+	for i in ids.size():
+		if i == 0:
+			continue
+		out.append(center_of(ids[i]))
+	return out
+
+func player_blocked(p: Vector2) -> bool:
+	var c := tile_of(p)
+	return solid.has(c) or c == DOOR or c.x < 1 or c.x > 14 or c.y < 2 or c.y > 10
+
+func can_move() -> bool:
+	return phase != "faillite" and not minigame_open and not (hud != null and hud.bilan_open)
+
+# ------------------------------------------------------------------ journée
+func _start_day() -> void:
+	t = 0.0
+	arr_i = 0
+	phase = "play"
+	st = {"arrivees": 0, "servis": 0, "perdus_trop_cher": 0, "perdus_file": 0, "perdus_plein": 0,
+		"perdus_vidage": 0, "incidents": 0, "pannes": 0, "tours": 0, "mises": 0.0, "gains": 0.0,
+		"plaisir": 0, "frustres": 0, "gagnants": 0, "gros_gains": 0}
+	_gen_arrivals()
+	leak_t = Data.rng.randf_range(100, 180)
+
+func _gen_arrivals() -> void:
+	var lo: float = Data.g("clients.par_jour")[0]
+	var hi: float = Data.g("clients.par_jour")[1]
+	var aff: float = Data.g("affluence.jours")[JOURS[day % 7]]
+	var n := int(round(Data.rng.randf_range(lo, hi) * aff))
+	var segs: Array = Data.g("affluence.courbe")
+	var weights: Array = []
+	var tot := 0.0
+	for s in segs:
+		var w: float = (s[1] - s[0]) / 60.0 * s[2]
+		weights.append(w)
+		tot += w
+	arrivals = []
+	for i in n:
+		var r := Data.rng.randf() * tot
+		var idx := 0
+		for j in weights.size():
+			if r < weights[j]:
+				idx = j
+				break
+			r -= weights[j]
+		arrivals.append(Data.rng.randf_range(segs[idx][0], segs[idx][1]))
+	arrivals.sort()
+
+func clock_text() -> String:
+	var m := int(570 + t) % 1440
+	return "%02d:%02d" % [m / 60, m % 60]
+
+func n_owned() -> int:
+	var n := 0
+	for m in machines:
+		if m.owned:
+			n += 1
+	return n
+
+func _process(delta: float) -> void:
+	if auto:
+		return
+	_actions(delta)
+	flicker -= delta
+	if flicker <= 0.0:
+		flicker = randf_range(0.05, 0.5)
+		for e in sign_letters:
+			if e["ch"] in ["A", "I"]:
+				var on := randf() < 0.12
+				e["s"].texture = UI.tex("logo_%s%s" % [e["ch"], "" if on else "_off"])
+			else:
+				e["s"].modulate = Color(1.7, 1.7, 1.7) if randf() < 0.9 else Color(0.9, 0.9, 0.9)
+	if phase == "play" or phase == "closing":
+		idle_fast = false
+		if speed > 0 and clients.is_empty():
+			var nxt: float = arrivals[arr_i] if arr_i < arrivals.size() else 1e9
+			if nxt - t > 3.0 and not minigame_open:
+				idle_fast = true
+		var dm := delta * speed * (10.0 if idle_fast else 1.0)
+		while dm > 0.0:
+			var s := minf(dm, 0.25)
+			step(s)
+			dm -= s
+
+func step(dm: float) -> void:
+	if phase != "play" and phase != "closing":
+		return
+	t += dm
+	var ferm: float = Data.g("horaire.fermeture_portes_min")
+	var vid: float = Data.g("horaire.vidage_force_min")
+	if t < ferm:
+		while arr_i < arrivals.size() and arrivals[arr_i] <= t:
+			_spawn_client()
+			arr_i += 1
+		leak_t -= dm
+		if leak_t <= 0.0:
+			leak_t = Data.rng.randf_range(100, 180)
+			_spawn_puddle()
+	elif phase == "play":
+		phase = "closing"
+		msg("Les portes ferment. Les derniers clients finissent leur partie.", UI.GOLD_L)
+	if auto or bot:
+		_bot(dm)
+	for c in clients.duplicate():
+		c.tick(dm)
+	_update_queue()
+	_assign_machines()
+	if t >= vid:
+		for c in clients.duplicate():
+			depart(c, "vidage" if c.started else "vidage_file")
+	if t >= vid and clients.is_empty():
+		_end_day()
+	elif t >= vid + 30.0:
+		for c in clients.duplicate():
+			remove_client(c)
+		_end_day()
+
+func _spawn_client() -> void:
+	st["arrivees"] += 1
+	var profils: Dictionary = Data.g("clients.profils")
+	var r := Data.rng.randf()
+	var name := "curieux"
+	var acc := 0.0
+	for k in profils.keys():
+		acc += profils[k]["part"]
+		if r < acc:
+			name = k
+			break
+	var d: Dictionary = profils[name]
+	var budget: float = roundf(Data.rng.randf_range(d["budget"][0], d["budget"][1]))
+	var pct := Data.rng.randf_range(Data.g("clients.mise_pct")[0], Data.g("clients.mise_pct")[1])
+	var c := Client.new()
+	ents.add_child(c)
+	c.setup(self, name, d["k_frustration"], budget, pct)
+	c.position = center_of(DOOR)
+	c.wait_start = t
+	clients.append(c)
+	UI.sfx("door", 1.0, -12.0)
+	if Data.g("machines.mise_min") > Data.g("clients.trop_cher_pct") * budget:
+		st["perdus_trop_cher"] += 1
+		c.state = Client.S.REFUSED
+		c.hold_t = 2.5
+		c.go_to(Vector2i(7, 10))
+		c.set_bubble(5)
+		c.raison_sad = true
+		return
+	if queue.size() >= QUEUE_SPOTS.size():
+		st["perdus_plein"] += 1
+		c.state = Client.S.LEAVE
+		c.raison_sad = true
+		c.go_to(DOOR)
+		return
+	queue.append(c)
+	c.state = Client.S.ENTER
+
+func _update_queue() -> void:
+	for i in queue.size():
+		var c: Client = queue[i]
+		if c.spot_idx != i:
+			c.spot_idx = i
+			c.go_to(QUEUE_SPOTS[i])
+
+func serve_front() -> bool:
+	if queue.is_empty():
+		return false
+	var c: Client = queue[0]
+	if c.state != Client.S.QUEUE or not c.path.is_empty():
+		return false
+	queue.pop_front()
+	c.spot_idx = -1
+	c.set_bubble(-1)
+	lobby.append(c)
+	c.state = Client.S.LOBBY
+	_lobby_wander(c)
+	UI.sfx("coin")
+	_popup(c.position + Vector2(0, -30), "+%d jetons" % int(c.budget), UI.GOLD_L)
+	return true
+
+func _lobby_wander(c: Client) -> void:
+	var cells: Array = []
+	for y in range(4, 8):
+		for x in range(2, 11):
+			var cc := Vector2i(x, y)
+			if not solid.has(cc):
+				cells.append(cc)
+	c.go_to(cells[Data.rng.randi() % cells.size()])
+
+func _assign_machines() -> void:
+	if lobby.is_empty():
+		return
+	for m in machines:
+		if lobby.is_empty():
+			break
+		if m.owned and m.state != "broken" and m.occupant == null and m.reserved == null:
+			var c: Client = lobby.pop_front()
+			m.reserved = c
+			c.machine = m
+			c.state = Client.S.TO_MACHINE
+			c.set_bubble(-1)
+			c.go_to(Vector2i(m.tile.x, m.tile.y + 1))
+
+func on_turn(c: Client, m: Machine, mise: float, mult: int) -> void:
+	money += mise - mise * mult
+	st["tours"] += 1
+	st["mises"] += mise
+	st["gains"] += mise * mult
+	UI.sfx("spin", 1.0, -16.0)
+	if mult > 0:
+		var gain := mise * mult
+		_popup(m.position + Vector2(0, -34), "+%d €" % int(gain), UI.GREEN if mult < 10 else UI.GOLD_L)
+		m.win_flash(mult >= 10)
+		UI.sfx("jackpot" if mult >= 10 else "win", 1.0, -10.0)
+		if mult >= 10:
+			msg("Gros gain ! x%d sur la machine %d." % [mult, m.idx + 1], UI.GOLD_L)
+
+func breakdown(c: Client, m: Machine) -> void:
+	st["pannes"] += 1
+	c.bump(Data.g("frustration.panne_en_partie") * c.k)
+	m.occupant = null
+	m.set_state("broken")
+	m.broke_t = t
+	c.machine = null
+	c.wait_start = t
+	c.state = Client.S.LOBBY
+	lobby.insert(0, c)
+	_lobby_wander(c)
+	UI.sfx("break")
+	msg("Panne ! La machine %d crache des étincelles." % (m.idx + 1), UI.RED)
+
+func incident(c: Client) -> void:
+	st["incidents"] += 1
+	c.incident = true
+	var m: Machine = c.machine
+	m.occupant = null
+	m.set_state("broken")
+	m.broke_t = t
+	var fr: Dictionary = Data.g("frustration")
+	for o in clients:
+		if o != c and o.state == Client.S.PLAY and Data.rng.randf() < fr["voisins_part"]:
+			o.bump(fr["voisins_incident"] * o.k)
+	UI.sfx("angry")
+	msg("Un client pète un plomb : machine %d hors service." % (m.idx + 1), UI.RED)
+	depart(c, "incident")
+
+func depart(c: Client, raison: String) -> void:
+	if c.state == Client.S.LEAVE:
+		return
+	if c.started:
+		var profit := c.budget0 - c.budget
+		st["servis"] += 1
+		var p := 5
+		if c.incident:
+			p = 1
+		elif c.max_frust < 30.0:
+			p = 5
+		elif c.max_frust < 60.0:
+			p = 4
+		elif c.max_frust < 85.0:
+			p = 3
+		else:
+			p = 2
+		if raison == "ruine":
+			p = mini(p, int(Data.g("clients.plaisir_ruine_max")))
+		st["plaisir"] += p
+		reviews.append(p)
+		if reviews.size() > 60:
+			reviews.pop_front()
+		if c.max_frust >= 85.0:
+			st["frustres"] += 1
+		if profit < 0:
+			st["gagnants"] += 1
+		if c.gros > 0:
+			st["gros_gains"] += 1
+		c.raison_sad = profit > 0 and raison == "ruine"
+		if raison == "ruine":
+			c.raison_sad = true
+	else:
+		if raison == "file":
+			st["perdus_file"] += 1
+			msg("Un client part, lassé d'attendre (-1 ★ Personnel).", UI.DIM)
+			UI.sfx("angry", 1.0, -14.0)
+		else:
+			st["perdus_vidage"] += 1
+		c.raison_sad = true
+	if c.machine != null:
+		if c.machine.occupant == c:
+			c.machine.occupant = null
+			if c.machine.state != "broken":
+				c.machine.set_state("idle")
+		if c.machine.reserved == c:
+			c.machine.reserved = null
+	queue.erase(c)
+	lobby.erase(c)
+	c.state = Client.S.LEAVE
+	c.go_to(DOOR)
+	c.set_bubble(-1)
+
+func remove_client(c: Client) -> void:
+	queue.erase(c)
+	lobby.erase(c)
+	clients.erase(c)
+	if c.machine != null and c.machine.occupant == c:
+		c.machine.occupant = null
+	c.queue_free()
+
+# ------------------------------------------------------------------ flaques
+func _spawn_puddle() -> void:
+	if puddles.size() >= 8:
+		return
+	for tries in 20:
+		var c := Vector2i(Data.rng.randi_range(2, 13), Data.rng.randi_range(4, 9))
+		if solid.has(c) or c.y == 9 and c.x >= 11:
+			continue
+		var busy := false
+		for p in puddles:
+			if p["tile"] == c:
+				busy = true
+		if busy:
+			continue
+		var s := Sprite2D.new()
+		s.texture = UI.tex("puddle")
+		s.hframes = 2
+		s.centered = false
+		s.offset = Vector2(-16, -16)
+		s.position = center_of(c)
+		s.z_index = -10
+		add_child(s)
+		puddles.append({"tile": c, "node": s})
+		msg("Une fuite au plafond : flaque à éponger.", UI.CYAN)
+		UI.sfx("ding", 0.7, -10.0)
+		return
+
+func mop(p: Dictionary) -> void:
+	puddles.erase(p)
+	p["node"].queue_free()
+	UI.sfx("mop")
+
+func _process_puddle_anim() -> void:
+	for p in puddles:
+		p["node"].frame = int(Time.get_ticks_msec() / 700.0) % 2
+
+# ------------------------------------------------------------------ interactions joueur
+func interactions(pos: Vector2) -> Array:
+	var out: Array = []
+	var counter_c := Vector2(COUNTER.x * 32 + 48, COUNTER.y * 32 + 32)
+	if not queue.is_empty() and queue[0].state == Client.S.QUEUE and queue[0].path.is_empty():
+		out.append({"type": "caisse", "pos": counter_c, "r": 46.0, "hold": 0.8, "prompt": "Encaisser et changer en jetons"})
+	for m in machines:
+		var mc: Vector2 = Vector2(m.tile.x * 32 + 16, m.tile.y * 32 + 48)
+		if m.owned and m.state == "broken":
+			out.append({"type": "repair", "pos": mc, "r": 30.0, "hold": 0.0, "ref": m, "prompt": "Réparer la machine %d" % (m.idx + 1)})
+		elif not m.owned:
+			out.append({"type": "buy", "pos": mc, "r": 30.0, "hold": 0.0, "ref": m, "prompt": "Acheter une machine (%d €)" % int(Data.g("machines.prix"))})
+	for p in puddles:
+		out.append({"type": "mop", "pos": center_of(p["tile"]), "r": 28.0, "hold": 1.5, "ref": p, "prompt": "Éponger la flaque"})
+	var best := []
+	var bd := 1e9
+	for o in out:
+		var d := pos.distance_to(o["pos"])
+		if d < o["r"] and d < bd:
+			bd = d
+			best = [o]
+	return best
+
+func buy_machine(m: Machine) -> void:
+	var price: float = Data.g("machines.prix")
+	if money < price:
+		UI.sfx("error")
+		msg("Pas assez de trésorerie pour cette machine.", UI.RED)
+		return
+	money -= price
+	m.owned = true
+	m.state = "idle"
+	solid[m.tile] = true
+	_rebuild_astar()
+	m.refresh()
+	UI.sfx("buy")
+	msg("Machine %d installée (-%d €)." % [m.idx + 1, int(price)], UI.GOLD_L)
+
+func repair_machine(m: Machine) -> void:
+	m.set_state("idle")
+	UI.sfx("repair")
+	msg("Machine %d remise en service." % (m.idx + 1), UI.GREEN)
+
+# ------------------------------------------------------------------ robot de test
+func _bot(dm: float) -> void:
+	if not queue.is_empty():
+		serve_front_bot()
+	for m in machines:
+		if m.owned and m.state == "broken" and t - m.broke_t >= Data.g("reparation.delai_joueur_min"):
+			repair_machine(m)
+	for p in puddles.duplicate():
+		mop(p)
+
+func serve_front_bot() -> void:
+	var c: Client = queue[0]
+	if c.state == Client.S.ENTER:
+		return
+	c.path = []
+	serve_front()
+
+# ------------------------------------------------------------------ fin de journée
+func _end_day() -> void:
+	if phase == "bilan" or phase == "faillite":
+		return
+	var n := n_owned()
+	var cf: Dictionary = Data.g("charges")
+	var charges: float = (cf["loyer_mois"] + n * Data.g("machines.electricite_mois")) / cf["jours_par_mois"]
+	var brut: float = st["mises"] - st["gains"]
+	var base: float = brut - charges
+	var taxe: float = maxf(0.0, base) * cf["taxe"]
+	money -= charges + taxe
+	var avg := 0.0
+	for r in reviews:
+		avg += r
+	avg /= reviews.size()
+	last_bilan = {"jour": JOURS_LONG[day % 7], "num": day + 1, "brut": brut, "charges": charges, "taxe": taxe,
+		"net": base - taxe, "net_avant_taxe": base, "caisse": money, "rating": avg, "st": st.duplicate()}
+	phase = "bilan"
+	UI.sfx("newday", 1.0, -8.0)
+	if money < 0.0:
+		phase = "faillite"
+	if hud != null:
+		hud.show_bilan(last_bilan)
+
+func next_day() -> void:
+	day += 1
+	_start_day()
+	UI.sfx("newday")
+	msg("%s — nouvelle journée. Les portes ouvrent à 09:30." % JOURS_LONG[day % 7], UI.GOLD_L)
+
+func restart() -> void:
+	back_to_menu.emit()
+
+# ------------------------------------------------------------------ messages
+func msg(text: String, col: Color = UI.CREAM) -> void:
+	log_lines.append({"t": clock_text(), "txt": text, "col": col})
+	if log_lines.size() > 40:
+		log_lines.pop_front()
+
+func _popup(pos: Vector2, text: String, col: Color) -> void:
+	if auto:
+		return
+	var l := UI.label(text, 1, col)
+	l.position = pos - Vector2(20, 0)
+	l.z_index = 100
+	add_child(l)
+	var tw := create_tween()
+	tw.tween_property(l, "position:y", l.position.y - 22, 1.0)
+	tw.parallel().tween_property(l, "modulate:a", 0.0, 1.0).set_delay(0.5)
+	tw.tween_callback(l.queue_free)
+
+func _physics_process(_d: float) -> void:
+	if not auto:
+		_process_puddle_anim()
+
+func _unhandled_input(e: InputEvent) -> void:
+	if auto or hud == null:
+		return
+	if e.is_action_pressed("pause"):
+		speed = 0 if speed != 0 else 1
+	elif e.is_action_pressed("speed1"):
+		speed = 1
+	elif e.is_action_pressed("speed2"):
+		speed = 2
+	elif e.is_action_pressed("speed4"):
+		speed = 4
+
+# ------------------------------------------------------------------ actions maintenues (E)
+func _actions(delta: float) -> void:
+	player.working = false
+	if not can_move():
+		work_target = {}
+		work_progress = 0.0
+		return
+	var near := interactions(player.position)
+	if near.is_empty():
+		work_target = {}
+		work_progress = 0.0
+		return
+	var o: Dictionary = near[0]
+	if work_target.get("type", "") != o["type"] or work_target.get("ref", null) != o.get("ref", null):
+		work_progress = 0.0
+	work_target = o
+	if o["hold"] > 0.0:
+		if Input.is_action_pressed("interact"):
+			player.working = true
+			work_progress += delta
+			if work_progress >= o["hold"]:
+				work_progress = 0.0
+				if o["type"] == "caisse":
+					serve_front()
+				elif o["type"] == "mop":
+					mop(o["ref"])
+		else:
+			work_progress = 0.0
+	elif Input.is_action_just_pressed("interact"):
+		if o["type"] == "repair":
+			hud.open_repair(o["ref"])
+		elif o["type"] == "buy":
+			buy_machine(o["ref"])

@@ -1,0 +1,210 @@
+class_name Client extends Node2D
+enum S { ENTER, QUEUE, LOBBY, TO_MACHINE, PLAY, LEAVE, REFUSED }
+var g
+var state := S.ENTER
+var profil := "curieux"
+var k := 1.0
+var budget := 0.0
+var budget0 := 0.0
+var pct := 0.03
+var frust := 0.0
+var max_frust := 0.0
+var incident := false
+var wait_start := 0.0
+var attente := 0.0
+var started := false
+var depuis_gros := 0.0
+var gros := 0
+var machine: Machine = null
+var turn_t := 0.0
+var path: Array = []
+var spot_idx := -1
+var hold_t := 0.0
+var facing := 0
+var anim := 0.0
+var spr: Sprite2D
+var bubble: Sprite2D
+const SPEED := 56.0
+
+func setup(game, prof: String, kk: float, b: float, p: float) -> void:
+	g = game
+	profil = prof
+	k = kk
+	budget = b
+	budget0 = b
+	pct = p
+	spr = Sprite2D.new()
+	spr.texture = UI.tex("char_" + prof)
+	spr.hframes = 13
+	spr.centered = false
+	spr.offset = Vector2(-16, -28)
+	add_child(spr)
+	bubble = Sprite2D.new()
+	bubble.texture = UI.small_icon(2)
+	bubble.position = Vector2(0, -38)
+	bubble.visible = false
+	add_child(bubble)
+
+func set_bubble(i: int) -> void:
+	if i < 0:
+		bubble.visible = false
+	else:
+		bubble.visible = true
+		bubble.texture = UI.small_icon(i)
+
+func go_to(tile: Vector2i) -> void:
+	var from: Vector2i = g.tile_of(position)
+	path = g.find_path(from, tile)
+
+func bump(v: float) -> void:
+	frust = minf(100.0, frust + v)
+	max_frust = maxf(max_frust, frust)
+
+func moving_step(dm: float) -> bool:
+	# avance sur le chemin ; renvoie true quand le chemin est fini
+	if path.is_empty():
+		return true
+	var remain := SPEED * dm
+	while remain > 0.0 and not path.is_empty():
+		var tgt: Vector2 = path[0]
+		var d := tgt - position
+		var l := d.length()
+		if l <= remain:
+			position = tgt
+			remain -= l
+			path.pop_front()
+		else:
+			position += d / l * remain
+			remain = 0.0
+		if l > 0.01:
+			if absf(d.x) > absf(d.y):
+				facing = 3 if d.x > 0 else 2
+			else:
+				facing = 0 if d.y > 0 else 1
+	return path.is_empty()
+
+func _process(delta: float) -> void:
+	var f := facing * 2
+	if state == S.PLAY:
+		f = 8 + int(Time.get_ticks_msec() / 260.0 + get_instance_id()) % 2
+		if frust >= 85.0:
+			f = 11
+	elif not path.is_empty():
+		anim += delta * 6.0 * minf(g.speed, 2)
+		f = facing * 2 + int(anim) % 2
+	elif state == S.REFUSED or (frust >= 60.0 and state != S.LEAVE):
+		f = 11
+	elif state == S.LEAVE and incident:
+		f = 11
+	elif state == S.LEAVE and raison_sad:
+		f = 12
+	spr.frame = f
+	queue_redraw()
+
+var raison_sad := false
+
+func _draw() -> void:
+	if frust > 8.0 and state != S.REFUSED:
+		var w := 18
+		draw_rect(Rect2(-w / 2 - 1, -34, w + 2, 4), Color(0.09, 0.05, 0.1))
+		var col := UI.GREEN.lerp(UI.RED, clampf(frust / 100.0, 0, 1))
+		draw_rect(Rect2(-w / 2, -33, w * frust / 100.0, 2), col)
+
+func tick(dm: float) -> void:
+	match state:
+		S.ENTER, S.QUEUE, S.LOBBY:
+			var w: float = g.t - wait_start
+			if w > Data.g("attente.grace_min"):
+				bump(Data.g("attente.frust_par_5min") * dm / 5.0 * k)
+			if g.puddles.size() > 0:
+				bump(0.1 * g.puddles.size() * dm * k)
+			if w > Data.g("attente.patience_max_min"):
+				g.depart(self, "file")
+				return
+			if moving_step(dm) and state == S.ENTER:
+				state = S.QUEUE
+			_update_bubble()
+		S.TO_MACHINE:
+			if moving_step(dm):
+				state = S.PLAY
+				position = Vector2(machine.tile.x * 32 + 16, machine.tile.y * 32 + 48)
+				path = []
+				facing = 1
+				machine.occupant = self
+				machine.reserved = null
+				machine.set_state("active")
+				attente += maxf(0.0, g.t - wait_start)
+				started = true
+				turn_t = 0.0
+				set_bubble(-1)
+		S.PLAY:
+			_play(dm)
+		S.LEAVE:
+			set_bubble(1 if incident else (-1))
+			if moving_step(dm):
+				g.remove_client(self)
+		S.REFUSED:
+			hold_t -= dm
+			if hold_t <= 0.0:
+				state = S.LEAVE
+				go_to(Game.DOOR)
+
+func _update_bubble() -> void:
+	if state == S.QUEUE and g.queue.size() > 0 and g.queue[0] == self and path.is_empty():
+		set_bubble(2)
+	elif frust >= 85.0:
+		set_bubble(4)
+	elif frust >= 55.0:
+		set_bubble(1)
+	else:
+		set_bubble(-1)
+
+func _play(dm: float) -> void:
+	var m: Dictionary = Data.g("machines")
+	var fr: Dictionary = Data.g("frustration")
+	var cl: Dictionary = Data.g("clients")
+	var mise_min: float = m["mise_min"]
+	turn_t += dm
+	if g.puddles.size() > 0:
+		bump(0.1 * g.puddles.size() * dm * k)
+	if frust >= 100.0:
+		g.incident(self)
+		return
+	if budget < mise_min:
+		g.depart(self, "ruine")
+		return
+	if turn_t < m["tour_minutes"]:
+		_update_bubble()
+		return
+	turn_t -= m["tour_minutes"]
+	var mise: float = maxf(mise_min, round(pct * budget / m["mise_pas"]) * m["mise_pas"])
+	mise = minf(mise, budget)
+	var mult: int = g.roll()
+	budget += mise * mult - mise
+	g.on_turn(self, machine, mise, mult)
+	var pen_rtp: float = maxf(0.0, (m["rtp_ref"] - m["rtp"]) * 100.0) * fr["par_point_rtp"]
+	if mult == 0:
+		var fact := 1.5 if mise_min > 0.10 * budget0 else 1.0
+		bump((fr["par_perte"] + pen_rtp) * fact * k)
+		UI.sfx("lose", 1.0, -16.0)
+	elif mult >= 2:
+		frust = maxf(0.0, frust - g.reduction(mult))
+	if mult >= cl["gros_gain_mult"]:
+		depuis_gros = 0.0
+		gros += 1
+	else:
+		depuis_gros += m["tour_minutes"]
+	max_frust = maxf(max_frust, frust)
+	var raison := ""
+	if budget >= cl["sortie_gain"] * budget0:
+		raison = "gain"
+	elif depuis_gros >= cl["sortie_duree_h"] * 60.0:
+		raison = "duree"
+	elif budget < mise_min:
+		raison = "ruine"
+	if raison != "":
+		g.depart(self, raison)
+		return
+	if randf() < m["panne_par_10_tours"] / 10.0:
+		g.breakdown(self, machine)
+	_update_bubble()

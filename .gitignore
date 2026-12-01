@@ -1,0 +1,4 @@
+.godot/
+__pycache__/
+*.import
+export_presets.cfg

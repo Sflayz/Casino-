@@ -282,7 +282,7 @@ func _place_new() -> void:
 		g.money -= price
 		g.put_pause(tile)
 		g.ob.amelioration = true
-		g.msg("Salle de Pause aménagée (-%d €). L'équipe récupère de l'énergie (+40 % en 20 min)." % int(price), UI.GOLD_L)
+		g.msg("Salle de Pause aménagée (-%d €). L'équipe récupère de l'énergie (+40 %% en 20 min)." % int(price), UI.GOLD_L)
 	UI.sfx("buy")
 	g.fx("dust", Vector2(tile.x * 32 + 16, tile.y * 32 + 24), 10)
 	set_tool("move")

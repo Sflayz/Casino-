@@ -35,6 +35,9 @@ func _ready() -> void:
 	if "--test-ext" in args:
 		_test_ext()
 		return
+	if "--test-bin" in args:
+		_test_bin()
+		return
 	if "--test-bar" in args:
 		_test_bar()
 		return
@@ -943,4 +946,46 @@ func _test_ext() -> void:
 	var r2: bool = g.solid.has(Vector2i(21, 2))
 	print("TEST extension : salle 24, 10 machines, loyer x%.1f, chemin jusqu'à l'aile=%s, machine dans l'aile=%s" % [g.rent_mult(), r1, r2])
 	print("FIN TEST EXT : %s" % ("OK" if r0 and r1 and r2 else "ECHEC"))
+	get_tree().quit()
+
+
+func _test_bin() -> void:
+	GameManager.new_game("standard")
+	var g := Game.new()
+	g.auto = true
+	g.speed = 0
+	add_child(g)
+	g.put_bin(Vector2i(6, 6))
+	var r0: bool = g.solid.has(Vector2i(6, 6)) and g.bin_at(Vector2i(6, 6)) != null
+	var n := 0
+	var seen := 0
+	Data.rng.seed = 5
+	for k in 2000:
+		var c := Client.new()
+		g.ents.add_child(c)
+		c.setup(g, "curieux", 1.0, 100.0, 0.03)
+		c.state = Client.S.PLAY
+		c.position = Vector2(6 * 32 + 16, 7 * 32 + 16)
+		g.clients.append(c)
+		g._litter_tick(60.0)
+		n += 1
+		g.clients.erase(c)
+		c.queue_free()
+	var near: int = g.st["dechets"]
+	g.remove_bin(Vector2i(6, 6))
+	g.st["dechets"] = 0
+	for k in 2000:
+		var c2 := Client.new()
+		g.ents.add_child(c2)
+		c2.setup(g, "curieux", 1.0, 100.0, 0.03)
+		c2.state = Client.S.PLAY
+		c2.position = Vector2(6 * 32 + 16, 7 * 32 + 16)
+		g.clients.append(c2)
+		g._litter_tick(60.0)
+		g.clients.erase(c2)
+		c2.queue_free()
+	var far: int = g.st["dechets"]
+	var r1: bool = near < far and not g.solid.has(Vector2i(6, 6))
+	print("TEST poubelle : déchets avec poubelle=%d sans=%d (attendu ~-40 %%) -> %s" % [near, far, "OK" if r1 else "ECHEC"])
+	print("FIN TEST BIN : %s" % ("OK" if r0 and r1 else "ECHEC"))
 	get_tree().quit()

@@ -72,6 +72,7 @@ var bar := {}              # {"tile": Vector2i, "nodes": Array}
 var cols := 16             # largeur de la salle en tuiles (16 → 24 avec l'Extension 1)
 var room_view: RoomView
 var sign_board: Control
+var bins_extra: Array = []     # poubelles achetées : {"tile", "node"}
 var table := {}            # table de Blackjack : {"tile", "nodes"}
 var table_occ := {}
 var wheel := {}            # {"tile": Vector2i, "nodes": Array, "disc": Sprite2D}
@@ -1343,17 +1344,47 @@ func _care_tick(dm: float) -> void:
 		if m.care > 0.0:
 			m.care = maxf(0.0, m.care - dm / d)
 
+# Poubelles achetables (déco fonctionnelle, C7)
+func bin_at(t: Vector2i):
+	for b in bins_extra:
+		if b["tile"] == t:
+			return b
+	return null
+
+func put_bin(t: Vector2i) -> void:
+	var s := Sprite2D.new()
+	s.texture = UI.tex("bin")
+	s.centered = false
+	s.position = Vector2(t.x * 32, t.y * 32)
+	ents.add_child(s)
+	bins_extra.append({"tile": t, "node": s})
+	solid[t] = true
+	_rebuild_astar()
+
+func remove_bin(t: Vector2i) -> void:
+	var b: Variant = bin_at(t)
+	if b == null:
+		return
+	b["node"].queue_free()
+	bins_extra.erase(b)
+	solid.erase(t)
+	_rebuild_astar()
+
 # Salissure (I4) : chaque client présent en salle a 5 %/h de laisser un déchet (-40 % près de la poubelle).
 func _litter_tick(dm: float) -> void:
 	var sal: Dictionary = Data.g("salissure")
-	var bin := Vector2(float(sal["poubelle"][0]), float(sal["poubelle"][1]))
+	var bin_list: Array = [Vector2(float(sal["poubelle"][0]), float(sal["poubelle"][1]))]
+	for b in bins_extra:
+		bin_list.append(Vector2(b["tile"]))
 	for c in clients:
 		if not is_instance_valid(c) or c.state == Client.S.ENTER or c.state == Client.S.LEAVE or c.state == Client.S.REFUSED:
 			continue
 		var p: float = float(sal["proba_par_heure"]) / 60.0 * dm
 		var tc := tile_of(c.position)
-		if Vector2(tc).distance_to(bin) <= float(sal["rayon_poubelle"]):
-			p *= 1.0 - float(sal["reduction_poubelle"])
+		for bpos in bin_list:
+			if Vector2(tc).distance_to(bpos) <= float(sal["rayon_poubelle"]):
+				p *= 1.0 - float(sal["reduction_poubelle"])
+				break
 		if Data.rng.randf() < p:
 			_spawn_puddle(true, tc, "dechet")
 			st["dechets"] += 1
@@ -1566,7 +1597,7 @@ func _settle_debt(base: float) -> void:
 	em.warned_deficit = false
 
 func casino_value() -> float:
-	return EconomyManager.valeur_casino(n_owned(), not pause_room.is_empty()) + atms.size() * float(Data.g("atm.prix")) + (float(Data.g("bar.prix")) if not bar.is_empty() else 0.0) + (float(Data.g("roue.prix")) if not wheel.is_empty() else 0.0) + (float(Data.g("blackjack.prix")) if not table.is_empty() else 0.0) + (float(Data.g("extension1.prix")) if GameManager.extension >= 1 else 0.0)
+	return EconomyManager.valeur_casino(n_owned(), not pause_room.is_empty()) + atms.size() * float(Data.g("atm.prix")) + (float(Data.g("bar.prix")) if not bar.is_empty() else 0.0) + (float(Data.g("roue.prix")) if not wheel.is_empty() else 0.0) + (float(Data.g("blackjack.prix")) if not table.is_empty() else 0.0) + (float(Data.g("extension1.prix")) if GameManager.extension >= 1 else 0.0) + bins_extra.size() * float(Data.g("deco.poubelle.prix"))
 
 func _check_gameover(base: float) -> void:
 	var em := EconomyManager

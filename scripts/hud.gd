@@ -163,20 +163,20 @@ func setup(game) -> void:
 	build_panel = Control.new()
 	build_panel.visible = false
 	add_child(build_panel)
-	build_panel.add_child(UI.panel(Rect2(744, 48, 208, 424), "ui_panel", 8))
+	build_panel.add_child(UI.panel(Rect2(744, 48, 208, 432), "ui_panel", 8))
 	var bt := UI.label("CONSTRUIRE", 2, UI.GOLD)
 	bt.position = Vector2(760, 60)
 	build_panel.add_child(bt)
-	var entries := [["machine", "Machine Rouillée", "350 €"], ["pause", "Salle de Pause", "1 200 €"], ["atm", "Distributeur", "1 200 €"], ["bar", "Bar", "3 000 €"], ["wheel", "Roue", "2 500 €"], ["table", "Blackjack", "3 500 €"]]
+	var entries := [["machine", "Machine Rouillée", "350 €"], ["pause", "Salle de Pause", "1 200 €"], ["atm", "Distributeur", "1 200 €"], ["bar", "Bar", "3 000 €"], ["wheel", "Roue", "2 500 €"], ["table", "Blackjack", "3 500 €"], ["bin", "Poubelle", "120 €"]]
 	var by := 92
 	for en in entries:
-		var b := UI.small_button("%s  %s" % [en[1], en[2]], "gold", Vector2(176, 28))
+		var b := UI.small_button("%s  %s" % [en[1], en[2]], "gold", Vector2(176, 26))
 		b.position = Vector2(760, by)
 		var key: String = en[0]
 		b.pressed.connect(func(): g.builder.set_tool("place", key))
 		build_panel.add_child(b)
 		build_btns[key] = b
-		by += 34
+		by += 31
 	var bmove := UI.small_button("Déplacer (gratuit)", "gold", Vector2(176, 26))
 	bmove.position = Vector2(760, by + 6)
 	bmove.pressed.connect(func(): g.builder.set_tool("move"))
@@ -189,7 +189,7 @@ func setup(game) -> void:
 	build_tip.position = Vector2(760, by + 76)
 	build_panel.add_child(build_tip)
 	var bdone := UI.small_button("Terminer (Tab)", "gold", Vector2(176, 28))
-	bdone.position = Vector2(760, 436)
+	bdone.position = Vector2(760, 448)
 	bdone.pressed.connect(func(): g.builder.toggle())
 	build_panel.add_child(bdone)
 	# --- fiche machine (clic sur une machine), à gauche

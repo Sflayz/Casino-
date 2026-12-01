@@ -506,5 +506,11 @@
     ],
     "loyer_x": 1.4,
     "electricite_mois": 40
+  },
+  "deco": {
+    "_note": "GDD v19 s6 : Poubelle design 120 EUR, -40 % de salissure dans 4 tuiles (cumul non : on prend la poubelle la plus proche).",
+    "poubelle": {
+      "prix": 120
+    }
   }
 }

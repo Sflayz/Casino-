@@ -13,6 +13,7 @@ var ghost_atm: Sprite2D
 var ghost_bar: Sprite2D
 var ghost_wheel: Sprite2D
 var ghost_table: Sprite2D
+var ghost_bin: Sprite2D
 const ITEMS := {
 	"machine": {"nom": "Machine Rouillée 777", "prix": 350.0},
 	"pause": {"nom": "Salle de Pause", "prix": 1200.0},
@@ -20,6 +21,7 @@ const ITEMS := {
 	"bar": {"nom": "Bar", "prix": 3000.0},
 	"wheel": {"nom": "Roue", "prix": 2500.0},
 	"table": {"nom": "Blackjack", "prix": 3500.0},
+	"bin": {"nom": "Poubelle", "prix": 120.0},
 }
 const RESELL := 0.5
 
@@ -41,6 +43,11 @@ func setup(game) -> void:
 	ghost_atm.offset = Vector2(-16, -37)
 	ghost_atm.visible = false
 	add_child(ghost_atm)
+	ghost_bin = Sprite2D.new()
+	ghost_bin.texture = UI.tex("bin")
+	ghost_bin.centered = false
+	ghost_bin.visible = false
+	add_child(ghost_bin)
 	ghost_table = Sprite2D.new()
 	ghost_table.texture = UI.tex("table_bj")
 	ghost_table.centered = false
@@ -89,7 +96,7 @@ func set_tool(t: String, it := "") -> void:
 func _in_view(mp: Vector2) -> bool:
 	if mp.y < 44.0 or mp.y > 492.0:
 		return false
-	if mp.x >= 744.0 and mp.y <= 474.0:
+	if mp.x >= 744.0 and mp.y <= 480.0:
 		return false
 	return true
 
@@ -105,12 +112,15 @@ func _cancel_carry() -> void:
 			g.put_wheel(carried["from"])
 		elif carried["kind"] == "table":
 			g.put_table(carried["from"])
+		elif carried["kind"] == "bin":
+			g.put_bin(carried["from"])
 		else:
 			g.put_pause(carried["from"])
 		carried = null
 	ghost_bar.visible = false
 	ghost_wheel.visible = false
 	ghost_table.visible = false
+	ghost_bin.visible = false
 	ghost.visible = false
 	ghost_pause.visible = false
 	ghost_atm.visible = false
@@ -127,6 +137,7 @@ func _process(_d: float) -> void:
 		ghost_bar.visible = false
 		ghost_wheel.visible = false
 		ghost_table.visible = false
+		ghost_bin.visible = false
 		tile = Vector2i(-1, -1)
 		return
 	tile = g.tile_of(g.screen_to_world(mp))
@@ -141,6 +152,7 @@ func _process(_d: float) -> void:
 	ghost_bar.visible = kind == "bar"
 	ghost_wheel.visible = kind == "wheel"
 	ghost_table.visible = kind == "table"
+	ghost_bin.visible = kind == "bin"
 	if kind == "":
 		return
 	valid = can_place(kind, tile)
@@ -160,6 +172,9 @@ func _process(_d: float) -> void:
 	elif kind == "table":
 		ghost_table.position = Vector2(tile.x * 32, tile.y * 32)
 		ghost_table.modulate = col
+	elif kind == "bin":
+		ghost_bin.position = Vector2(tile.x * 32, tile.y * 32)
+		ghost_bin.modulate = col
 	else:
 		ghost_pause.position = Vector2(tile.x * 32, tile.y * 32)
 		ghost_pause.modulate = col
@@ -200,6 +215,11 @@ func can_place(kind: String, t: Vector2i) -> bool:
 			return false
 		if kind == "pause" and (g.machine_at(c) != null or g.atm_at(c) != null):
 			return false
+	if kind == "bin":
+		for c in extra:
+			if c.y < 3 or g.pause_cells.has(c) or c == Vector2i(7, 10) or (c.x == 12 and c.y >= 4) or g.machine_at(c) != null:
+				return false
+		return g.path_ok(extra, own_cells)
 	if kind == "table":
 		var seats: Array = g.table_seat_tiles(t)
 		var post := Vector2i(t.x + 1, t.y - 1)
@@ -297,7 +317,11 @@ func _place_new() -> void:
 		UI.sfx("error")
 		g.msg("Pas assez de trésorerie (%s)." % Data.money(price), UI.RED)
 		return
-	if item == "table":
+	if item == "bin":
+		g.money -= price
+		g.put_bin(tile)
+		g.msg("Poubelle posée (-%d €) : -40 %% de salissure dans 4 tuiles." % int(price), UI.GOLD_L)
+	elif item == "table":
 		if GameManager.tier < 1:
 			g.msg("La table de Blackjack se débloque au palier 1 (F4).", UI.DIM)
 			UI.sfx("error")
@@ -368,6 +392,11 @@ func _place_new() -> void:
 	set_tool("move")
 
 func _pick() -> void:
+	if g.bin_at(tile) != null:
+		carried = {"kind": "bin", "ref": null, "from": tile}
+		g.remove_bin(tile)
+		UI.sfx("click")
+		return
 	if not g.table.is_empty() and g.table_cells(g.table["tile"]).has(tile):
 		carried = {"kind": "table", "ref": null, "from": g.table["tile"]}
 		g.remove_table()
@@ -418,12 +447,15 @@ func _drop() -> void:
 		g.put_wheel(tile)
 	elif carried["kind"] == "table":
 		g.put_table(tile)
+	elif carried["kind"] == "bin":
+		g.put_bin(tile)
 	else:
 		g.put_pause(tile)
 	carried = null
 	ghost_bar.visible = false
 	ghost_wheel.visible = false
 	ghost_table.visible = false
+	ghost_bin.visible = false
 	ghost_atm.visible = false
 	ghost.visible = false
 	ghost_pause.visible = false
@@ -431,6 +463,13 @@ func _drop() -> void:
 	g.msg("Déplacé (gratuit).", UI.DIM)
 
 func _sell_at() -> void:
+	if g.bin_at(tile) != null:
+		var vn: float = ITEMS["bin"]["prix"] * RESELL
+		g.money += vn
+		g.remove_bin(tile)
+		g.msg("Poubelle revendue : +%d €." % int(vn), UI.GOLD_L)
+		UI.sfx("coin")
+		return
 	if not g.table.is_empty() and g.table_cells(g.table["tile"]).has(tile):
 		var vt: float = ITEMS["table"]["prix"] * RESELL
 		g.money += vt

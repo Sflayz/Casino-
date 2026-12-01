@@ -496,7 +496,7 @@ func _fin_build() -> void:
 	_kv(body, "Fonds de roulement", "seuil 1 500 €")
 	_kv(body, "Dette (prêt d'urgence)", "%d €" % int(em.debt), UI.RED if em.debt > 0.0 else UI.CREAM)
 	_kv(body, "Valeur du casino", "%d €" % int(g.casino_value()))
-	_kv(body, "Charges (dimanche)", "loyer %d € + élec. %d €" % [int(Data.g("charges.loyer_mois") * GameManager.diff()["couts"]), g.n_owned() * int(Data.g("machines.electricite_mois")) + g.atms.size() * int(Data.g("atm.electricite_mois"))])
+	_kv(body, "Charges (dimanche)", "loyer %d € + élec. %d €" % [int(Data.g("charges.loyer_mois") * GameManager.diff()["couts"]), g.n_owned() * int(Data.g("machines.electricite_mois")) + g.atms.size() * int(Data.g("atm.electricite_mois")) + (int(Data.g("bar.electricite_mois")) if not g.bar.is_empty() else 0)])
 	_kv(body, "Taxe sur le bénéfice", "12 % du mois positif")
 	if em.debt > 0.0:
 		_note(body, "Dette > 50 %% de la valeur (%d €) = faillite." % int(g.casino_value() * 0.5), UI.RED)
@@ -558,6 +558,11 @@ func _fin_build() -> void:
 		pb.set_value(cr[i] / 5.0)
 		h.add_child(pb)
 		h.add_child(UI.label("%.1f" % cr[i], 1, UI.DIM))
+	if not g.bar.is_empty():
+		_sec(body, "BAR")
+		var bm := "Barman présent" if g.barman_present() else "FERMÉ : embauche un barman (F2)"
+		_kv(body, "État", bm, UI.GREEN if g.barman_present() else UI.RED)
+		_kv(body, "Verres servis", "%d   chiffre d'affaires : %d €   marge : %d €" % [g.st["bar_verres"], int(g.st["bar_ca"]), int(g.st["bar_marge"])])
 	if has_atm:
 		_sec(body, "DISTRIBUTEUR")
 		_kv(body, "Retraits aujourd'hui", "%d  (%d €)   frais encaissés : %d €" % [g.st["atm_retraits"], int(g.st["atm_total"]), int(g.st["atm_frais"])])

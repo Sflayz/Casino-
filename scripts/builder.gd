@@ -10,10 +10,12 @@ var valid := false
 var ghost: Sprite2D
 var ghost_pause: Sprite2D
 var ghost_atm: Sprite2D
+var ghost_bar: Sprite2D
 const ITEMS := {
 	"machine": {"nom": "Machine Rouillée 777", "prix": 350.0},
 	"pause": {"nom": "Salle de Pause", "prix": 1200.0},
 	"atm": {"nom": "Distributeur de billets", "prix": 1200.0},
+	"bar": {"nom": "Bar", "prix": 3000.0},
 }
 const RESELL := 0.5
 
@@ -35,6 +37,11 @@ func setup(game) -> void:
 	ghost_atm.offset = Vector2(-16, -37)
 	ghost_atm.visible = false
 	add_child(ghost_atm)
+	ghost_bar = Sprite2D.new()
+	ghost_bar.texture = UI.tex("bar")
+	ghost_bar.centered = false
+	ghost_bar.visible = false
+	add_child(ghost_bar)
 	ghost_pause = Sprite2D.new()
 	ghost_pause.texture = UI.tex("pause_room")
 	ghost_pause.centered = false
@@ -64,15 +71,26 @@ func set_tool(t: String, it := "") -> void:
 	item = it
 	UI.sfx("click")
 
+# Zone de jeu cliquable : sous la barre du haut, au-dessus du dock, hors panneau Construction (flottant à droite).
+func _in_view(mp: Vector2) -> bool:
+	if mp.y < 44.0 or mp.y > 492.0:
+		return false
+	if mp.x >= 744.0 and mp.y <= 424.0:
+		return false
+	return true
+
 func _cancel_carry() -> void:
 	if carried != null:
 		if carried["kind"] == "machine":
 			g.put_machine(carried["ref"], carried["from"])
 		elif carried["kind"] == "atm":
 			g.put_atm(carried["from"], carried["ref"])
+		elif carried["kind"] == "bar":
+			g.put_bar(carried["from"])
 		else:
 			g.put_pause(carried["from"])
 		carried = null
+	ghost_bar.visible = false
 	ghost.visible = false
 	ghost_pause.visible = false
 	ghost_atm.visible = false
@@ -82,10 +100,11 @@ func _process(_d: float) -> void:
 		return
 	queue_redraw()
 	var mp := get_viewport().get_mouse_position()
-	if mp.x < 224 or mp.x > 736 or mp.y < 48 or mp.y > 432:
+	if not _in_view(mp):
 		ghost.visible = false
 		ghost_pause.visible = false
 		ghost_atm.visible = false
+		ghost_bar.visible = false
 		tile = Vector2i(-1, -1)
 		return
 	tile = g.tile_of(g.screen_to_world(mp))
@@ -97,6 +116,7 @@ func _process(_d: float) -> void:
 	ghost.visible = kind == "machine"
 	ghost_pause.visible = kind == "pause"
 	ghost_atm.visible = kind == "atm"
+	ghost_bar.visible = kind == "bar"
 	if kind == "":
 		return
 	valid = can_place(kind, tile)
@@ -107,6 +127,9 @@ func _process(_d: float) -> void:
 	elif kind == "atm":
 		ghost_atm.position = Vector2(tile.x * 32 + 16, tile.y * 32 + 29)
 		ghost_atm.modulate = col
+	elif kind == "bar":
+		ghost_bar.position = Vector2(tile.x * 32, tile.y * 32)
+		ghost_bar.modulate = col
 	else:
 		ghost_pause.position = Vector2(tile.x * 32, tile.y * 32)
 		ghost_pause.modulate = col
@@ -125,6 +148,8 @@ func _draw() -> void:
 func cells_of(kind: String, t: Vector2i) -> Array:
 	if kind == "pause":
 		return [t, t + Vector2i(1, 0), t + Vector2i(0, 1), t + Vector2i(1, 1)]
+	if kind == "bar":
+		return g.bar_cells(t)
 	return [t]
 
 func can_place(kind: String, t: Vector2i) -> bool:
@@ -141,6 +166,18 @@ func can_place(kind: String, t: Vector2i) -> bool:
 			return false
 		if kind == "pause" and (g.machine_at(c) != null or g.atm_at(c) != null):
 			return false
+	if kind == "bar":
+		var seats: Array = g.bar_seat_tiles(t).slice(0, 4)
+		var post := Vector2i(t.x + 4, t.y)
+		if post.x > 14 or g.solid.has(post):
+			return false
+		for c in extra + seats:
+			if g.pause_cells.has(c) or c == Vector2i(7, 10) or (c.x == 12 and c.y >= 4):
+				return false
+		for s in seats:
+			if s.y > 10 or (g.solid.has(s) and not own_cells.has(s)):
+				return false
+		return g.path_ok(extra, own_cells, seats)
 	if kind == "machine" or kind == "atm":
 		var f := Vector2i(t.x, t.y + 1)
 		if f.y > 10 or (g.solid.has(f) and not own_cells.has(f)) or g.pause_cells.has(f):
@@ -172,7 +209,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if not (e is InputEventMouseButton and e.pressed):
 		return
 	var mp := get_viewport().get_mouse_position()
-	if mp.x < 224 or mp.x > 736 or mp.y < 48 or mp.y > 432:
+	if not _in_view(mp):
 		return
 	if e.button_index == MOUSE_BUTTON_RIGHT:
 		_cancel_carry()
@@ -204,7 +241,19 @@ func _place_new() -> void:
 		UI.sfx("error")
 		g.msg("Pas assez de trésorerie (%s)." % Data.money(price), UI.RED)
 		return
-	if item == "atm":
+	if item == "bar":
+		if GameManager.tier < 1:
+			g.msg("Le Bar se débloque au palier 1 (F4).", UI.DIM)
+			UI.sfx("error")
+			return
+		if not g.bar.is_empty():
+			g.msg("Un seul Bar au Petit Club.", UI.DIM)
+			UI.sfx("error")
+			return
+		g.money -= price
+		g.put_bar(tile)
+		g.msg("Bar installé (-%d €). Embauche un barman (F2) pour l'ouvrir." % int(price), UI.GOLD_L)
+	elif item == "atm":
 		if g.atms.size() >= g.atm_limit():
 			g.msg("Distributeur : %d maximum à ce palier." % g.atm_limit(), UI.DIM)
 			UI.sfx("error")
@@ -239,6 +288,11 @@ func _place_new() -> void:
 	set_tool("move")
 
 func _pick() -> void:
+	if not g.bar.is_empty() and g.bar_cells(g.bar["tile"]).has(tile):
+		carried = {"kind": "bar", "ref": null, "from": g.bar["tile"]}
+		g.remove_bar()
+		UI.sfx("click")
+		return
 	var a = g.atm_at(tile)
 	if a != null:
 		carried = {"kind": "atm", "ref": a, "from": a.tile}
@@ -268,9 +322,12 @@ func _drop() -> void:
 		g.put_machine(carried["ref"], tile)
 	elif carried["kind"] == "atm":
 		g.put_atm(tile, carried["ref"])
+	elif carried["kind"] == "bar":
+		g.put_bar(tile)
 	else:
 		g.put_pause(tile)
 	carried = null
+	ghost_bar.visible = false
 	ghost_atm.visible = false
 	ghost.visible = false
 	ghost_pause.visible = false
@@ -278,6 +335,13 @@ func _drop() -> void:
 	g.msg("Déplacé (gratuit).", UI.DIM)
 
 func _sell_at() -> void:
+	if not g.bar.is_empty() and g.bar_cells(g.bar["tile"]).has(tile):
+		var vb: float = ITEMS["bar"]["prix"] * RESELL
+		g.money += vb
+		g.remove_bar()
+		g.msg("Bar revendu : +%d € (50 %%)." % int(vb), UI.GOLD_L)
+		UI.sfx("coin")
+		return
 	var a = g.atm_at(tile)
 	if a != null:
 		var va: float = ITEMS["atm"]["prix"] * RESELL

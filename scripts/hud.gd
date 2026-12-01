@@ -162,11 +162,11 @@ func setup(game) -> void:
 	build_panel = Control.new()
 	build_panel.visible = false
 	add_child(build_panel)
-	build_panel.add_child(UI.panel(Rect2(744, 48, 208, 330), "ui_panel", 8))
+	build_panel.add_child(UI.panel(Rect2(744, 48, 208, 372), "ui_panel", 8))
 	var bt := UI.label("CONSTRUIRE", 2, UI.GOLD)
 	bt.position = Vector2(760, 60)
 	build_panel.add_child(bt)
-	var entries := [["machine", "Machine Rouillée", "350 €"], ["pause", "Salle de Pause", "1 200 €"], ["atm", "Distributeur", "1 200 €"]]
+	var entries := [["machine", "Machine Rouillée", "350 €"], ["pause", "Salle de Pause", "1 200 €"], ["atm", "Distributeur", "1 200 €"], ["bar", "Bar", "3 000 €"]]
 	var by := 92
 	for en in entries:
 		var b := UI.small_button("%s  %s" % [en[1], en[2]], "gold", Vector2(176, 28))
@@ -188,7 +188,7 @@ func setup(game) -> void:
 	build_tip.position = Vector2(760, by + 76)
 	build_panel.add_child(build_tip)
 	var bdone := UI.small_button("Terminer (Tab)", "gold", Vector2(176, 28))
-	bdone.position = Vector2(760, 342)
+	bdone.position = Vector2(760, 384)
 	bdone.pressed.connect(func(): g.builder.toggle())
 	build_panel.add_child(bdone)
 	# --- fiche machine (clic sur une machine), à gauche
@@ -409,7 +409,7 @@ func _hovered_client():
 	var best = null
 	var bd := 18.0
 	for c in g.clients:
-		if c.state != Client.S.PLAY and c.state != Client.S.TO_MACHINE and c.state != Client.S.QUEUE and c.state != Client.S.LOBBY:
+		if c.state != Client.S.PLAY and c.state != Client.S.TO_MACHINE and c.state != Client.S.QUEUE and c.state != Client.S.LOBBY and c.state != Client.S.BAR:
 			continue
 		var d: float = (c.position + Vector2(0, -14)).distance_to(w)
 		if d < bd:
@@ -462,9 +462,11 @@ func set_build_mode(on: bool) -> void:
 		var unlocked: bool = GameManager.tier >= 1
 		build_btns["atm"].disabled = not unlocked
 		build_btns["atm"].text = "Distributeur  1 200 €" if unlocked else "Distributeur (palier 1)"
+	if build_btns.has("bar"):
+		var bu: bool = GameManager.tier >= 1
+		build_btns["bar"].disabled = not bu
+		build_btns["bar"].text = "Bar  3 000 €" if bu else "Bar (palier 1)"
 	build_panel.visible = on
-	for n in get_children():
-		pass
 
 func tool_pressed(nm: String) -> void:
 	if bilan_open:

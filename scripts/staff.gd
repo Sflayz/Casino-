@@ -11,6 +11,11 @@ var task = null
 var task_t := 0.0
 var task_need := 0.0
 const SPEED := 85.0
+
+func _post() -> Vector2:
+	if e["role"] == "barman" and not g.bar.is_empty():
+		return g.bar_post()
+	return POSTS.get(e["role"], POSTS["caissier"])
 const POSTS := {"caissier": Vector2(12 * 32 + 16, 10 * 32 + 16), "technicien": Vector2(14 * 32 + 16, 10 * 32 + 16), "entretien": Vector2(2 * 32 + 16, 10 * 32 + 16)}
 
 func setup(game, emp: Dictionary) -> void:
@@ -23,7 +28,7 @@ func setup(game, emp: Dictionary) -> void:
 	spr.offset = Vector2(-16, -28)
 	add_child(spr)
 	position = Vector2(Game.DOOR.x * 32 + 16, Game.DOOR.y * 32 + 16)
-	_go(POSTS[e["role"]])
+	_go(_post())
 
 func _go(p: Vector2) -> void:
 	path = g.find_path(g.tile_of(position), g.tile_of(p))
@@ -89,12 +94,12 @@ func tick(dm: float) -> void:
 			e["energie"] = minf(100.0, e["energie"] + 40.0 * dm / 20.0)
 			if task_t >= 20.0:
 				state = "idle"
-				_go(POSTS[e["role"]])
+				_go(_post())
 		"to_task":
 			if task == null or (task is Dictionary and not g.puddles.has(task)) or (not (task is Dictionary) and is_instance_valid(task) and task.state != "broken"):
 				_free_task()
 				state = "idle"
-				_go(POSTS[e["role"]])
+				_go(_post())
 			elif _step(dm):
 				state = "work"
 				task_t = 0.0
@@ -154,7 +159,7 @@ func _work(dm: float) -> void:
 			g.repair_machine(task, false)
 		task = null
 		state = "idle"
-		_go(POSTS[e["role"]])
+		_go(_post())
 
 func _process(delta: float) -> void:
 	var f := facing * 4

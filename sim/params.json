@@ -359,5 +359,40 @@
     "coupure_min": 25,
     "bus_clients": 14,
     "fuite_flaques": 4
+  },
+  "bar": {
+    "_note": "HYPOTHESES autour du GDD : bar 3 000 EUR, 4x2, 6 places, 1 barman ; soda 15 EUR, cocktail 80 EUR, marge nette 75 %. Soif +20 %/h (v19). Le reste est invente.",
+    "prix": 3000,
+    "electricite_mois": 40,
+    "soif_depart": [
+      0,
+      25
+    ],
+    "soif_par_heure": 20,
+    "seuil_soif": 40,
+    "duree_min": 6,
+    "proba_visite": {
+      "curieux": 0.5,
+      "habitue": 0.7,
+      "mauvais_perdant": 0.6,
+      "voyageur": 0.8,
+      "vip": 0.9
+    },
+    "soda": {
+      "prix": 15,
+      "marge": 0.75
+    },
+    "cocktail": {
+      "prix": 80,
+      "marge": 0.75,
+      "part": 0.3,
+      "budget_min": 100
+    },
+    "euphorique_mult": 1.2,
+    "ivre_verres": 3,
+    "ivre_mult": 1.35,
+    "casse_proba": 0.04,
+    "soulagement_frust": 8,
+    "verres_max": 4
   }
 }

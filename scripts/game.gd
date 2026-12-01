@@ -68,6 +68,8 @@ var staff_nodes := {}
 var builder: Builder
 var pause_room := {}
 var pause_cells: Array = []
+var bar := {}              # {"tile": Vector2i, "nodes": Array}
+var bar_occ := {}          # case de siège -> client
 var caisse_lock := 0
 var hint: Node2D
 
@@ -345,6 +347,123 @@ func atm_withdraw(a: Atm, c: Client) -> void:
 	if Data.rng.randf() < float(Data.g("atm.panne_par_retrait")) * GameManager.diff()["pannes"]:
 		a.break_down()
 
+# ------------------------------------------------------------------ bar (C11)
+func bar_cells(t: Vector2i) -> Array:
+	var out: Array = []
+	for i in 4:
+		for j in 2:
+			out.append(Vector2i(t.x + i, t.y + j))
+	return out
+
+func bar_seat_tiles(t: Vector2i) -> Array:
+	return [Vector2i(t.x, t.y + 2), Vector2i(t.x + 1, t.y + 2), Vector2i(t.x + 2, t.y + 2), Vector2i(t.x + 3, t.y + 2), Vector2i(t.x - 1, t.y + 1), Vector2i(t.x + 4, t.y + 1)]
+
+func bar_post() -> Vector2:
+	var t: Vector2i = bar["tile"]
+	return Vector2((t.x + 4) * 32 + 16, t.y * 32 + 16)
+
+func put_bar(t: Vector2i) -> void:
+	var nodes: Array = []
+	var s := Sprite2D.new()
+	s.texture = UI.tex("bar")
+	s.centered = false
+	s.position = Vector2(t.x * 32, t.y * 32)
+	s.z_index = -11
+	world.add_child(s)
+	nodes.append(s)
+	for st2 in bar_seat_tiles(t):
+		var sp := Sprite2D.new()
+		sp.texture = UI.tex("stool")
+		sp.centered = false
+		sp.position = Vector2(st2.x * 32 + 8, st2.y * 32 + 8)
+		sp.z_index = -10
+		world.add_child(sp)
+		nodes.append(sp)
+	bar = {"tile": t, "nodes": nodes}
+	for c in bar_cells(t):
+		solid[c] = true
+	_rebuild_astar()
+
+func remove_bar() -> void:
+	if bar.is_empty():
+		return
+	for n in bar["nodes"]:
+		n.queue_free()
+	for c in bar_cells(bar["tile"]):
+		solid.erase(c)
+	bar = {}
+	bar_occ.clear()
+	_rebuild_astar()
+
+func barman_present() -> bool:
+	if bar.is_empty():
+		return false
+	for s in staff_nodes.values():
+		if is_instance_valid(s) and s.e["role"] == "barman" and s.state == "idle" and not StaffManager.exhausted(s.e):
+			return true
+	return false
+
+func _bar_free_seat():
+	for s in bar_seat_tiles(bar["tile"]):
+		var o = bar_occ.get(s, null)
+		if o == null or not is_instance_valid(o) or o.state != Client.S.BAR:
+			return s
+	return null
+
+# Un joueur assoiffé quitte sa machine pour boire un verre (si le bar est ouvert et qu'il reste une place).
+func try_bar(c: Client) -> bool:
+	if bar.is_empty() or c.state != Client.S.PLAY or c.bar_refused:
+		return false
+	if c.soif < float(Data.g("bar.seuil_soif")) or c.drinks >= int(Data.g("bar.verres_max")) or not barman_present():
+		return false
+	if Data.rng.randf() >= float(Data.g("bar.proba_visite").get(c.profil, 0.5)):
+		c.bar_refused = true
+		return false
+	var seat = _bar_free_seat()
+	if seat == null:
+		return false
+	if c.machine != null:
+		if c.machine.occupant == c:
+			c.machine.occupant = null
+			if c.machine.state != "broken":
+				c.machine.set_state("idle")
+		c.machine = null
+	c.state = Client.S.BAR
+	c.turn_active = false
+	c.bar_seat = seat
+	c.bar_t = 0.0
+	bar_occ[seat] = c
+	c.set_bubble(-1)
+	c.go_to(seat)
+	return true
+
+func bar_serve(c: Client) -> void:
+	if not is_instance_valid(c) or c.state != Client.S.BAR:
+		return
+	var b: Dictionary = Data.g("bar")
+	var cocktail: bool = c.budget_init >= float(b["cocktail"]["budget_min"]) and Data.rng.randf() < float(b["cocktail"]["part"]) * (1.5 if c.profil != "curieux" and c.profil != "mauvais_perdant" else 1.0)
+	var d: Dictionary = b["cocktail"] if cocktail else b["soda"]
+	var net: float = float(d["prix"]) * float(d["marge"])
+	money += net
+	st["bar_ca"] += float(d["prix"])
+	st["bar_marge"] += net
+	st["bar_verres"] += 1
+	c.drinks += 1
+	c.soif = 0.0
+	c.bar_refused = false
+	c.frust = maxf(0.0, c.frust - float(b["soulagement_frust"]))
+	if c.drinks >= int(b["ivre_verres"]):
+		c.mise_mult = float(b["ivre_mult"])
+	else:
+		c.mise_mult = float(b["euphorique_mult"])
+	bar_occ.erase(c.bar_seat)
+	c.state = Client.S.LOBBY
+	c.wait_start = t
+	lobby.append(c)
+	_lobby_wander(c)
+	UI.sfx("coin", 1.0, -8.0, c.position)
+	_popup(c.position + Vector2(0, -34), "%s +%d €" % ["Cocktail" if cocktail else "Soda", int(net)], UI.PINK if cocktail else UI.CYAN, 1)
+
 func free_machine():
 	for m in machines:
 		if not m.owned:
@@ -378,7 +497,7 @@ func pause_spot() -> Vector2:
 	return Vector2(t.x * 32 + 32, t.y * 32 + 40)
 
 # vrai si, avec ces cases en plus (extra) et sans celles-ci (removed), l'entrée atteint le comptoir, la file et toutes les machines
-func path_ok(extra: Array, removed: Array) -> bool:
+func path_ok(extra: Array, removed: Array, targets_override: Array = []) -> bool:
 	var a := AStarGrid2D.new()
 	a.region = Rect2i(0, 0, 16, 12)
 	a.cell_size = Vector2(1, 1)
@@ -394,8 +513,11 @@ func path_ok(extra: Array, removed: Array) -> bool:
 	for m in machines:
 		if m.owned and m.visible and not removed.has(m.tile) and not extra.has(m.tile) or (m.owned and m.visible and false):
 			targets.append(Vector2i(m.tile.x, m.tile.y + 1))
-	for e in extra:
-		targets.append(Vector2i(e.x, e.y + 1))
+	if targets_override.is_empty():
+		for e in extra:
+			targets.append(Vector2i(e.x, e.y + 1))
+	else:
+		targets.append_array(targets_override)
 	for t in targets:
 		if a.is_point_solid(t) or a.is_point_solid(start):
 			return false
@@ -1081,7 +1203,7 @@ func _end_day() -> void:
 	var cf: Dictionary = Data.g("charges")
 	var couts: float = GameManager.diff()["couts"]
 	var loyer: float = cf["loyer_mois"] * couts
-	var elec: float = n * float(Data.g("machines.electricite_mois")) + atms.size() * float(Data.g("atm.electricite_mois"))
+	var elec: float = n * float(Data.g("machines.electricite_mois")) + atms.size() * float(Data.g("atm.electricite_mois")) + (float(Data.g("bar.electricite_mois")) if not bar.is_empty() else 0.0)
 	var prov: float = (loyer + elec) / cf["jours_par_mois"]          # provision journalière (indicateur et simu)
 	var brut: float = st["mises"] - st["gains"] + st["atm_frais"]
 	var salaires: float = StaffManager.daily_salaries() * couts
@@ -1159,7 +1281,7 @@ func _settle_debt(base: float) -> void:
 	em.warned_deficit = false
 
 func casino_value() -> float:
-	return EconomyManager.valeur_casino(n_owned(), not pause_room.is_empty()) + atms.size() * float(Data.g("atm.prix"))
+	return EconomyManager.valeur_casino(n_owned(), not pause_room.is_empty()) + atms.size() * float(Data.g("atm.prix")) + (float(Data.g("bar.prix")) if not bar.is_empty() else 0.0)
 
 func _check_gameover(base: float) -> void:
 	var em := EconomyManager

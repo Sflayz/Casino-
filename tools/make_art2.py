@@ -404,7 +404,52 @@ def ticket():
     im.save(OUT / "ticket.png")
 
 
+def bar_room():
+    """Bar 4x2 tuiles (128x64) : étagère de bouteilles au fond, comptoir en bois, enseigne néon."""
+    im = Image.new("RGBA", (128, 64), (0, 0, 0, 0))
+    # étagère du fond
+    rect(im, 2, 2, 125, 30, (44, 28, 40)); rect(im, 2, 2, 125, 4, (86, 56, 70))
+    rect(im, 4, 15, 123, 16, (110, 74, 52)); rect(im, 4, 27, 123, 28, (110, 74, 52))
+    cols = [(210, 70, 80), (80, 190, 120), (240, 200, 80), (90, 150, 230), (200, 110, 220), (240, 140, 60)]
+    for i, x in enumerate(range(8, 120, 8)):
+        c = cols[i % len(cols)]
+        h = 7 + (i * 5) % 5
+        rect(im, x, 15 - h, x + 3, 14, c); rect(im, x + 1, 15 - h - 3, x + 2, 15 - h, shade(c, -30))
+        px(im, x + 1, 15 - h + 2, (255, 255, 255))
+        c2 = cols[(i + 3) % len(cols)]
+        rect(im, x, 27 - 8, x + 3, 26, c2); rect(im, x + 1, 27 - 11, x + 2, 27 - 8, shade(c2, -30))
+    # enseigne néon BAR
+    rect(im, 52, 3, 76, 12, (20, 14, 24))
+    for x0, rows in ((55, ["###", "# #", "###", "# #", "###"]), (60, [" # ", "# #", "###", "# #", "# #"]), (66, ["## ", "# #", "## ", "# #", "# #"])):
+        for yy, row in enumerate(rows):
+            for xx, ch in enumerate(row):
+                if ch == "#":
+                    px(im, x0 + xx, 5 + yy, (255, 90, 190))
+    # comptoir
+    rect(im, 0, 36, 127, 63, (70, 40, 34))
+    rect(im, 0, 34, 127, 43, (140, 92, 62)); rect(im, 0, 34, 127, 36, (190, 130, 86))
+    rect(im, 0, 44, 127, 46, (222, 176, 64))
+    for x in range(4, 124, 16):
+        rect(im, x, 50, x + 11, 60, (52, 30, 28)); rect(im, x, 50, x + 11, 51, (92, 56, 46))
+    # verres et seau à glace sur le comptoir
+    for x in (14, 40, 70, 100):
+        rect(im, x, 28, x + 4, 33, (200, 230, 240)); px(im, x + 1, 29, (255, 255, 255))
+    rect(im, 84, 27, 95, 33, (120, 130, 150)); rect(im, 85, 25, 94, 27, (170, 220, 240))
+    outline(im)
+    im.save(OUT / "bar.png")
+
+
+def stool():
+    im = Image.new("RGBA", (16, 20), (0, 0, 0, 0))
+    rect(im, 3, 4, 12, 8, (168, 36, 52)); rect(im, 3, 4, 12, 5, (210, 70, 84))
+    rect(im, 7, 9, 8, 17, (150, 150, 160)); rect(im, 3, 17, 12, 18, (110, 110, 122))
+    outline(im)
+    im.save(OUT / "stool.png")
+
+
 if __name__ == "__main__":
+    bar_room()
+    stool()
     pause_room()
     atm_sheet()
     ticket()

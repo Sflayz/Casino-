@@ -20,6 +20,9 @@ func _ready() -> void:
 	if "--test-event" in args:
 		_test_event()
 		return
+	if "--test-bar" in args:
+		_test_bar()
+		return
 	if "--test-save" in args:
 		_test_save()
 		return
@@ -83,6 +86,10 @@ func _auto(args: PackedStringArray) -> void:
 	if "--atm" in args:
 		g.put_atm(Vector2i(3, 5))
 		print("ATM posé, frais %d %%, plafond %d €" % [int(GameManager.atm_fee * 100), int(g.atm_plafond())])
+	if "--bar" in args:
+		g.put_bar(Vector2i(3, 6))
+		StaffManager.roster.append({"id": 77, "nom": "Barman", "role": "barman", "niveau": 1, "trait": "rapide", "shift": "jour", "energie": 100.0, "absent": 0})
+		print("Bar posé + 1 barman")
 	var tot := {"net": 0.0, "net_av": 0.0, "plaisir": 0.0, "servis": 0.0, "arr": 0.0, "perdus": 0.0, "frustres": 0.0}
 	for d in days:
 		var guard := 0
@@ -168,6 +175,8 @@ func _shot(args: PackedStringArray) -> void:
 		g._spawn_puddle()
 		if args.has("--sel"):
 			g.hud.sel_machine = g.machines[1]
+		if args.has("--bar"):
+			g.put_bar(Vector2i(3, 6))
 		if args.has("--atm"):
 			GameManager.tier = 1
 			var atm_n := g.put_atm(Vector2i(10, 4))
@@ -679,4 +688,62 @@ func _test_event() -> void:
 	print("TEST grosse fuite : flaques %d -> %d -> %s" % [n0, g.puddles.size(), "OK" if r4 else "ECHEC"])
 	ok = ok and r4
 	print("FIN TEST EVENEMENTS : %s" % ("OK" if ok else "ECHEC"))
+	get_tree().quit()
+
+
+func _test_bar() -> void:
+	var ok := true
+	GameManager.new_game("standard")
+	GameManager.tier = 1
+	var g := Game.new()
+	g.speed = 0
+	add_child(g)
+	g.put_bar(Vector2i(3, 5))
+	var r0: bool = g.solid.has(Vector2i(6, 6)) and g.bar_seat_tiles(Vector2i(3, 5)).size() == 6
+	print("TEST bar posé : 8 cases solides, 6 places -> %s" % ("OK" if r0 else "ECHEC"))
+	ok = ok and r0
+	var emp := {"id": 99, "nom": "Test", "role": "barman", "niveau": 1, "trait": "rapide", "shift": "jour", "energie": 100.0, "absent": 0}
+	StaffManager.roster.append(emp)
+	g.open_doors()
+	g.arrivals.clear()
+	var c := Client.new()
+	g.ents.add_child(c)
+	c.setup(g, "habitue", 1.0, 200.0, 0.03)
+	c.position = Vector2(5 * 32 + 16, 7 * 32 + 16)
+	g.clients.append(c)
+	var m: Machine = g.machines[0]
+	c.machine = m
+	m.occupant = c
+	m.set_state("active")
+	c.state = Client.S.PLAY
+	c.started = true
+	c.soif = 90.0
+	Data.P["bar"]["proba_visite"]["habitue"] = 1.0
+	var r1: bool = not g.try_bar(c)
+	print("TEST bar fermé sans barman -> %s" % ("OK" if r1 else "ECHEC"))
+	ok = ok and r1
+	for i in 120:
+		g.step(0.5)
+		if g.barman_present():
+			break
+	var r2: bool = g.barman_present()
+	print("TEST barman en poste -> %s" % ("OK" if r2 else "ECHEC"))
+	ok = ok and r2
+	var money0: float = g.money
+	var r3: bool = g.try_bar(c) and c.state == Client.S.BAR and m.occupant == null
+	print("TEST client assoiffé va au bar -> %s" % ("OK" if r3 else "ECHEC"))
+	ok = ok and r3
+	for i in 200:
+		g.step(0.5)
+		if c.state != Client.S.BAR:
+			break
+	var gained: float = g.money - money0
+	var r4: bool = c.drinks == 1 and c.soif == 0.0 and c.mise_mult > 1.0 and (absf(gained - 11.25) < 0.5 or absf(gained - 60.0) < 0.5 or gained > 0.0)
+	print("TEST verre servi : verres=%d soif=%.0f mise x%.2f gain bar=%.2f € -> %s" % [c.drinks, c.soif, c.mise_mult, gained, "OK" if r4 else "ECHEC"])
+	ok = ok and r4
+	g.remove_bar()
+	var r5: bool = not g.solid.has(Vector2i(6, 6))
+	print("TEST bar revendu : cases libérées -> %s" % ("OK" if r5 else "ECHEC"))
+	ok = ok and r5
+	print("FIN TEST BAR : %s" % ("OK" if ok else "ECHEC"))
 	get_tree().quit()

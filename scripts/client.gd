@@ -1,5 +1,5 @@
 class_name Client extends Node2D
-enum S { ENTER, QUEUE, LOBBY, TO_MACHINE, PLAY, LEAVE, REFUSED, ATM }
+enum S { ENTER, QUEUE, LOBBY, TO_MACHINE, PLAY, LEAVE, REFUSED, ATM, BAR }
 var g
 var state := S.ENTER
 var profil := "curieux"
@@ -12,6 +12,12 @@ var atm_uses := 0
 var fee_high := false
 var fee_free := false
 var ticket := false
+var soif := 0.0
+var drinks := 0
+var bar_seat := Vector2i(-1, -1)
+var bar_t := 0.0
+var bar_refused := false
+var mise_mult := 1.0
 var ticket_spr: Sprite2D
 var pct := 0.03
 var frust := 0.0
@@ -41,6 +47,7 @@ func setup(game, prof: String, kk: float, b: float, p: float) -> void:
 	budget0 = b
 	budget_init = b
 	pct = p
+	soif = Data.rng.randf_range(float(Data.g("bar.soif_depart")[0]), float(Data.g("bar.soif_depart")[1]))
 	spr = Sprite2D.new()
 	look = "%s_%s" % [prof, ["a", "b", "c"][Data.rng.randi() % (3 if prof != "mauvais_perdant" else 2)]]
 	spr.texture = UI.tex("char_" + look)
@@ -182,6 +189,13 @@ func tick(dm: float) -> void:
 			if g.puddles.size() > 0:
 				bump(0.1 * g.puddles.size() * dm * k)
 			moving_step(dm)
+		S.BAR:
+			if g.puddles.size() > 0:
+				bump(0.1 * g.puddles.size() * dm * k)
+			if moving_step(dm):
+				bar_t += dm
+				if bar_t >= float(Data.g("bar.duree_min")):
+					g.bar_serve(self)
 		S.LEAVE:
 			set_bubble(1 if incident else (-1))
 			if moving_step(dm):
@@ -208,6 +222,7 @@ func _play(dm: float) -> void:
 	var cl: Dictionary = Data.g("clients")
 	var mise_min: float = m["mise_min"]
 	turn_t += dm
+	soif = minf(100.0, soif + float(Data.g("bar.soif_par_heure")) / 60.0 * dm)
 	if g.puddles.size() > 0:
 		bump(0.1 * g.puddles.size() * dm * k)
 	if frust >= 100.0:
@@ -220,8 +235,10 @@ func _play(dm: float) -> void:
 		if not g.try_atm(self):
 			g.depart(self, "ruine")
 		return
+	if not turn_active and g.try_bar(self):
+		return
 	if not turn_active:
-		var mise0: float = maxf(mise_min, round(pct * budget / m["mise_pas"]) * m["mise_pas"])
+		var mise0: float = maxf(mise_min, round(pct * mise_mult * budget / m["mise_pas"]) * m["mise_pas"])
 		pend_mise = minf(mise0, budget)
 		pend_mult = g.roll()
 		pend_combo = Models.combo(machine.model, pend_mult, Data.rng)
@@ -238,6 +255,10 @@ func _play(dm: float) -> void:
 	budget += mise * mult - mise
 	machine.end_turn(pend_combo, mise, mult)
 	g.on_turn(self, machine, mise, mult)
+	if drinks >= int(Data.g("bar.ivre_verres")) and Data.rng.randf() < float(Data.g("bar.casse_proba")):
+		g.msg("Un client ivre a cassé la machine %d !" % (machine.idx + 1), UI.RED)
+		g.breakdown(self, machine)
+		return
 	var pen_rtp: float = maxf(0.0, (m["rtp_ref"] - m["rtp"]) * 100.0) * fr["par_point_rtp"]
 	if mult == 0:
 		var fact := 1.5 if mise_min > 0.10 * budget0 else 1.0

@@ -66,6 +66,7 @@ func save(slot: String, g, next_day := false) -> bool:
 		"staff": {"roster": StaffManager.roster, "next_id": StaffManager.next_id},
 		"machines": ms,
 		"pause_room": pr,
+		"bar": null if g.bar.is_empty() else [g.bar["tile"].x, g.bar["tile"].y],
 		"atms": atl,
 		"atm_fee": GameManager.atm_fee,
 		"atm_level": GameManager.atm_level,
@@ -147,6 +148,8 @@ func apply_world(g) -> void:
 		var at: Atm = g.put_atm(Vector2i(int(sa["tile"][0]), int(sa["tile"][1])))
 		if sa["broken"]:
 			at.set_state("broken")
+	if d.get("bar", null) != null:
+		g.put_bar(Vector2i(int(d["bar"][0]), int(d["bar"][1])))
 	if d["pause_room"] != null:
 		g.put_pause(Vector2i(int(d["pause_room"][0]), int(d["pause_room"][1])))
 	g.rebuild_astar()

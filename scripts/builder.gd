@@ -14,6 +14,7 @@ var ghost_bar: Sprite2D
 var ghost_wheel: Sprite2D
 var ghost_table: Sprite2D
 var ghost_bin: Sprite2D
+const DECO := ["bin", "plante", "statue"]
 const ITEMS := {
 	"machine": {"nom": "Machine Rouillée 777", "prix": 350.0},
 	"pause": {"nom": "Salle de Pause", "prix": 1200.0},
@@ -22,6 +23,8 @@ const ITEMS := {
 	"wheel": {"nom": "Roue", "prix": 2500.0},
 	"table": {"nom": "Blackjack", "prix": 3500.0},
 	"bin": {"nom": "Poubelle", "prix": 120.0},
+	"plante": {"nom": "Plante", "prix": 150.0},
+	"statue": {"nom": "Statue", "prix": 600.0},
 }
 const RESELL := 0.5
 
@@ -112,8 +115,8 @@ func _cancel_carry() -> void:
 			g.put_wheel(carried["from"])
 		elif carried["kind"] == "table":
 			g.put_table(carried["from"])
-		elif carried["kind"] == "bin":
-			g.put_bin(carried["from"])
+		elif DECO.has(carried["kind"]):
+			g.put_bin(carried["from"], carried["kind"])
 		else:
 			g.put_pause(carried["from"])
 		carried = null
@@ -152,7 +155,9 @@ func _process(_d: float) -> void:
 	ghost_bar.visible = kind == "bar"
 	ghost_wheel.visible = kind == "wheel"
 	ghost_table.visible = kind == "table"
-	ghost_bin.visible = kind == "bin"
+	ghost_bin.visible = DECO.has(kind)
+	if DECO.has(kind):
+		ghost_bin.texture = UI.tex(kind)
 	if kind == "":
 		return
 	valid = can_place(kind, tile)
@@ -172,7 +177,7 @@ func _process(_d: float) -> void:
 	elif kind == "table":
 		ghost_table.position = Vector2(tile.x * 32, tile.y * 32)
 		ghost_table.modulate = col
-	elif kind == "bin":
+	elif DECO.has(kind):
 		ghost_bin.position = Vector2(tile.x * 32, tile.y * 32)
 		ghost_bin.modulate = col
 	else:
@@ -215,7 +220,7 @@ func can_place(kind: String, t: Vector2i) -> bool:
 			return false
 		if kind == "pause" and (g.machine_at(c) != null or g.atm_at(c) != null):
 			return false
-	if kind == "bin":
+	if DECO.has(kind):
 		for c in extra:
 			if c.y < 3 or g.pause_cells.has(c) or c == Vector2i(7, 10) or (c.x == 12 and c.y >= 4) or g.machine_at(c) != null:
 				return false
@@ -317,10 +322,13 @@ func _place_new() -> void:
 		UI.sfx("error")
 		g.msg("Pas assez de trésorerie (%s)." % Data.money(price), UI.RED)
 		return
-	if item == "bin":
+	if DECO.has(item):
 		g.money -= price
-		g.put_bin(tile)
-		g.msg("Poubelle posée (-%d €) : -40 %% de salissure dans 4 tuiles." % int(price), UI.GOLD_L)
+		g.put_bin(tile, item)
+		if item == "bin":
+			g.msg("Poubelle posée (-%d €) : -40 %% de salissure dans 4 tuiles." % int(price), UI.GOLD_L)
+		else:
+			g.msg("%s posée (-%d €) : Prestige %d pts." % [ITEMS[item]["nom"], int(price), int(PrestigeManager.points)], UI.GOLD_L)
 	elif item == "table":
 		if GameManager.tier < 1:
 			g.msg("La table de Blackjack se débloque au palier 1 (F4).", UI.DIM)
@@ -393,7 +401,7 @@ func _place_new() -> void:
 
 func _pick() -> void:
 	if g.bin_at(tile) != null:
-		carried = {"kind": "bin", "ref": null, "from": tile}
+		carried = {"kind": g.bin_at(tile)["kind"], "ref": null, "from": tile}
 		g.remove_bin(tile)
 		UI.sfx("click")
 		return
@@ -447,8 +455,8 @@ func _drop() -> void:
 		g.put_wheel(tile)
 	elif carried["kind"] == "table":
 		g.put_table(tile)
-	elif carried["kind"] == "bin":
-		g.put_bin(tile)
+	elif DECO.has(carried["kind"]):
+		g.put_bin(tile, carried["kind"])
 	else:
 		g.put_pause(tile)
 	carried = null
@@ -464,10 +472,11 @@ func _drop() -> void:
 
 func _sell_at() -> void:
 	if g.bin_at(tile) != null:
-		var vn: float = ITEMS["bin"]["prix"] * RESELL
+		var dk: String = g.bin_at(tile)["kind"]
+		var vn: float = ITEMS[dk]["prix"] * RESELL
 		g.money += vn
 		g.remove_bin(tile)
-		g.msg("Poubelle revendue : +%d €." % int(vn), UI.GOLD_L)
+		g.msg("Décor revendu : +%d €." % int(vn), UI.GOLD_L)
 		UI.sfx("coin")
 		return
 	if not g.table.is_empty() and g.table_cells(g.table["tile"]).has(tile):

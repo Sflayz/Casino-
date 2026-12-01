@@ -511,6 +511,16 @@
     "_note": "GDD v19 s6 : Poubelle design 120 EUR, -40 % de salissure dans 4 tuiles (cumul non : on prend la poubelle la plus proche).",
     "poubelle": {
       "prix": 120
-    }
+    },
+    "plante": {
+      "prix": 150,
+      "pts": 5
+    },
+    "statue": {
+      "prix": 600,
+      "pts": 15
+    },
+    "max_par_type": 3,
+    "plafond_pts": 250
   }
 }

@@ -167,29 +167,29 @@ func setup(game) -> void:
 	var bt := UI.label("CONSTRUIRE", 2, UI.GOLD)
 	bt.position = Vector2(760, 60)
 	build_panel.add_child(bt)
-	var entries := [["machine", "Machine Rouillée", "350 €"], ["pause", "Salle de Pause", "1 200 €"], ["atm", "Distributeur", "1 200 €"], ["bar", "Bar", "3 000 €"], ["wheel", "Roue", "2 500 €"], ["table", "Blackjack", "3 500 €"], ["bin", "Poubelle", "120 €"]]
+	var entries := [["machine", "Machine Rouillée", "350 €"], ["pause", "Salle de Pause", "1 200 €"], ["atm", "Distributeur", "1 200 €"], ["bar", "Bar", "3 000 €"], ["wheel", "Roue", "2 500 €"], ["table", "Blackjack", "3 500 €"], ["bin", "Poubelle", "120 €"], ["plante", "Plante +5 pts", "150 €"], ["statue", "Statue +15 pts", "600 €"]]
 	var by := 92
 	for en in entries:
-		var b := UI.small_button("%s  %s" % [en[1], en[2]], "gold", Vector2(176, 26))
+		var b := UI.small_button("%s  %s" % [en[1], en[2]], "gold", Vector2(176, 24))
 		b.position = Vector2(760, by)
 		var key: String = en[0]
 		b.pressed.connect(func(): g.builder.set_tool("place", key))
 		build_panel.add_child(b)
 		build_btns[key] = b
-		by += 31
+		by += 28
 	var bmove := UI.small_button("Déplacer (gratuit)", "gold", Vector2(176, 26))
-	bmove.position = Vector2(760, by + 6)
+	bmove.position = Vector2(760, by + 4)
 	bmove.pressed.connect(func(): g.builder.set_tool("move"))
 	build_panel.add_child(bmove)
 	var bsell := UI.small_button("Revendre (50 %)", "red", Vector2(176, 26))
-	bsell.position = Vector2(760, by + 38)
+	bsell.position = Vector2(760, by + 34)
 	bsell.pressed.connect(func(): g.builder.set_tool("sell"))
 	build_panel.add_child(bsell)
 	build_tip = UI.label("", 1, UI.CREAM)
-	build_tip.position = Vector2(760, by + 76)
+	build_tip.position = Vector2(760, by + 68)
 	build_panel.add_child(build_tip)
 	var bdone := UI.small_button("Terminer (Tab)", "gold", Vector2(176, 28))
-	bdone.position = Vector2(760, 448)
+	bdone.position = Vector2(760, 452)
 	bdone.pressed.connect(func(): g.builder.toggle())
 	build_panel.add_child(bdone)
 	# --- fiche machine (clic sur une machine), à gauche

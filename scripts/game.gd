@@ -1351,15 +1351,16 @@ func bin_at(t: Vector2i):
 			return b
 	return null
 
-func put_bin(t: Vector2i) -> void:
+func put_bin(t: Vector2i, kind: String = "bin") -> void:
 	var s := Sprite2D.new()
-	s.texture = UI.tex("bin")
+	s.texture = UI.tex(kind)
 	s.centered = false
 	s.position = Vector2(t.x * 32, t.y * 32)
 	ents.add_child(s)
-	bins_extra.append({"tile": t, "node": s})
+	bins_extra.append({"tile": t, "node": s, "kind": kind})
 	solid[t] = true
 	_rebuild_astar()
+	refresh_prestige()
 
 func remove_bin(t: Vector2i) -> void:
 	var b: Variant = bin_at(t)
@@ -1369,13 +1370,31 @@ func remove_bin(t: Vector2i) -> void:
 	bins_extra.erase(b)
 	solid.erase(t)
 	_rebuild_astar()
+	refresh_prestige()
+
+func deco_price(kind: String) -> float:
+	return float(Data.g("deco.%s.prix" % kind))
+
+# Score de Prestige : décoration (max 3 exemplaires comptés par objet, plafond 250 pts)
+func refresh_prestige() -> void:
+	var cnt := {}
+	var pts := 0.0
+	for b in bins_extra:
+		var k: String = b["kind"]
+		if k == "bin":
+			continue
+		cnt[k] = int(cnt.get(k, 0)) + 1
+		if cnt[k] <= int(Data.g("deco.max_par_type")):
+			pts += float(Data.g("deco.%s.pts" % k))
+	PrestigeManager.points = minf(pts, float(Data.g("deco.plafond_pts")))
 
 # Salissure (I4) : chaque client présent en salle a 5 %/h de laisser un déchet (-40 % près de la poubelle).
 func _litter_tick(dm: float) -> void:
 	var sal: Dictionary = Data.g("salissure")
 	var bin_list: Array = [Vector2(float(sal["poubelle"][0]), float(sal["poubelle"][1]))]
 	for b in bins_extra:
-		bin_list.append(Vector2(b["tile"]))
+		if b["kind"] == "bin":
+			bin_list.append(Vector2(b["tile"]))
 	for c in clients:
 		if not is_instance_valid(c) or c.state == Client.S.ENTER or c.state == Client.S.LEAVE or c.state == Client.S.REFUSED:
 			continue
@@ -1597,7 +1616,7 @@ func _settle_debt(base: float) -> void:
 	em.warned_deficit = false
 
 func casino_value() -> float:
-	return EconomyManager.valeur_casino(n_owned(), not pause_room.is_empty()) + atms.size() * float(Data.g("atm.prix")) + (float(Data.g("bar.prix")) if not bar.is_empty() else 0.0) + (float(Data.g("roue.prix")) if not wheel.is_empty() else 0.0) + (float(Data.g("blackjack.prix")) if not table.is_empty() else 0.0) + (float(Data.g("extension1.prix")) if GameManager.extension >= 1 else 0.0) + bins_extra.size() * float(Data.g("deco.poubelle.prix"))
+	return EconomyManager.valeur_casino(n_owned(), not pause_room.is_empty()) + atms.size() * float(Data.g("atm.prix")) + (float(Data.g("bar.prix")) if not bar.is_empty() else 0.0) + (float(Data.g("roue.prix")) if not wheel.is_empty() else 0.0) + (float(Data.g("blackjack.prix")) if not table.is_empty() else 0.0) + (float(Data.g("extension1.prix")) if GameManager.extension >= 1 else 0.0) + bins_extra.reduce(func(a, b): return a + deco_price(b["kind"]), 0.0)
 
 func _check_gameover(base: float) -> void:
 	var em := EconomyManager

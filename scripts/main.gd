@@ -987,5 +987,15 @@ func _test_bin() -> void:
 	var far: int = g.st["dechets"]
 	var r1: bool = near < far and not g.solid.has(Vector2i(6, 6))
 	print("TEST poubelle : déchets avec poubelle=%d sans=%d (attendu ~-40 %%) -> %s" % [near, far, "OK" if r1 else "ECHEC"])
+	g.put_bin(Vector2i(8, 6), "plante")
+	g.put_bin(Vector2i(9, 6), "statue")
+	var p1: float = PrestigeManager.points
+	for k in 4:
+		g.put_bin(Vector2i(3 + k, 8), "plante")
+	var p2: float = PrestigeManager.points
+	g.remove_bin(Vector2i(9, 6))
+	var r2: bool = absf(p1 - 20.0) < 0.1 and absf(p2 - 30.0) < 0.1 and absf(PrestigeManager.points - 15.0) < 0.1
+	print("TEST prestige déco : %.0f / %.0f / %.0f (attendu 20/30/15 : 3 plantes max) -> %s" % [p1, p2, PrestigeManager.points, "OK" if r2 else "ECHEC"])
+	r1 = r1 and r2
 	print("FIN TEST BIN : %s" % ("OK" if r0 and r1 else "ECHEC"))
 	get_tree().quit()

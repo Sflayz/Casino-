@@ -161,9 +161,9 @@ func open_help() -> void:
 	if g.minigame_open:
 		return
 	kind = "help"
-	var body := _frame("Aide", 640, 360)
+	var body := _frame("Aide", 640, 400)
 	_sec(body, "DÉPLACEMENT ET ACTIONS")
-	_note(body, "ZQSD / flèches : se déplacer      E : agir\nCaisse : taper E = 3 boutons (risqué), maintenir E = sûr\nFlaques : maintenir E 1,5 s      Machine en panne : E\nClient rouge (85 %+) : E pour le calmer", UI.CREAM)
+	_note(body, "ZQSD / flèches : se déplacer      E : agir\nCaisse : taper E = 3 boutons (risqué), maintenir E = sûr\nFlaques : maintenir E 1,5 s      Machine en panne : E\nClient rouge (85 %+) : E pour le calmer\nTricheur (œil clignotant) : E pour l'expulser\nDistributeur ou Derby en panne : E pour réparer", UI.CREAM)
 	_sec(body, "TEMPS ET VUE")
 	_note(body, "Espace / P : pause      1 2 3 4 : pause, x1, x2, x4\nMolette : zoom salle entière / x2      Clic sur une machine : fiche", UI.CREAM)
 	_sec(body, "RACCOURCIS")
@@ -205,7 +205,7 @@ func _staff_build() -> void:
 		for e in StaffManager.pool:
 			_staff_card(right, e, true, false)
 	_sec(body, "RÈGLES")
-	_note(body, "Embauche = 1,5 x le salaire du jour. Un employé tient 9 h : jour 09:30-18:30, nuit 18:30-03:30. Formation : lundi et mardi, avant l'ouverture ; l'employé est absent le jour suivant.")
+	_note(body, "Embauche = 1,5 x le salaire du jour. Le personnel travaille de l'ouverture à la fermeture et se repose en Salle de Pause quand son énergie baisse. Formation : lundi et mardi, avant l'ouverture ; l'employé est absent le jour suivant.")
 
 func _staff_card(parent: Control, e: Dictionary, hire: bool, can_train: bool) -> void:
 	var pc := PanelContainer.new()

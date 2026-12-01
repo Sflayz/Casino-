@@ -141,6 +141,46 @@
         "table": "std",
         "tour_x": 1.0,
         "frust_perte": 1.0
+      },
+      "cyber": {
+        "nom": "Cyber-Slots 3000",
+        "prix": 3800,
+        "rtp": 0.88,
+        "panne": 0.003,
+        "tier": 2,
+        "table": "std",
+        "tour_x": 1.0,
+        "elec": 50
+      },
+      "dragon": {
+        "nom": "Dragon Fortune",
+        "prix": 4200,
+        "rtp": 0.88,
+        "panne": 0.003,
+        "tier": 2,
+        "table": "frequente",
+        "tour_x": 1.0,
+        "elec": 50
+      },
+      "royal": {
+        "nom": "Royal Crown",
+        "prix": 4800,
+        "rtp": 0.88,
+        "panne": 0.003,
+        "tier": 2,
+        "table": "std",
+        "tour_x": 1.0,
+        "elec": 50
+      },
+      "jukebox": {
+        "nom": "Jukebox Hits",
+        "prix": 5500,
+        "rtp": 0.89,
+        "panne": 0.003,
+        "tier": 2,
+        "table": "std",
+        "tour_x": 1.0,
+        "elec": 50
       }
     },
     "_note_modeles": "GDD v19 s4A : prix, RTP, fiabilite par modele. HYPOTHESES : taux de panne par modele (Faible 2,5 % / Moy-faible 1,8 % / Moyenne 1 % / Moy-haute 0,8 %), table 'haute' (Pharaon), Clover tour x0,75, Ocean Pearl frustration +1 %/perte (GDD). Wild West : mini-bonus non implemente.",
@@ -200,7 +240,40 @@
           50,
           0.003
         ]
+      ],
+      "frequente": [
+        [
+          1,
+          0.2
+        ],
+        [
+          2,
+          0.1
+        ],
+        [
+          3,
+          0.07
+        ],
+        [
+          5,
+          0.05
+        ],
+        [
+          10,
+          0.025
+        ],
+        [
+          25,
+          0.004
+        ]
       ]
+    },
+    "t3": {
+      "_note": "GDD v19 s4A : Jukebox = effet aimant, Dragon = cartonne le week-end. HYPOTHESES : +5 % d'affluence par Jukebox (max +15 %), +4 % par Dragon les vendredi/samedi (max +12 %). Cyber/Royal : pas d'effet (profil Voyageur d'affaires absent ; Salle VIP absente). 5 rouleaux de la fiche T3 non faits (3 rouleaux).",
+      "aimant": 0.05,
+      "aimant_max": 0.15,
+      "weekend": 0.04,
+      "weekend_max": 0.12
     }
   },
   "reparation": {
@@ -497,7 +570,7 @@
   "bar": {
     "_note": "HYPOTHESES autour du GDD : bar 3 000 EUR, 4x2, 6 places, 1 barman ; soda 15 EUR, cocktail 80 EUR, marge nette 75 %. Soif +20 %/h (v19). Le reste est invente.",
     "prix": 3000,
-    "electricite_mois": 40,
+    "electricite_mois": 150,
     "soif_depart": [
       0,
       25
@@ -819,7 +892,7 @@
     "palier_min": 2
   },
   "hotel": {
-    "_note": "GDD v19 s6 : Hotel Standard 80 EUR/nuit, 4 chambres de base 10 000 EUR, extensible a 8 chambres (2 500 EUR/chambre), sejours 1-3 nuits, check-out force le dimanche, reserve aux Habitues/Voyageurs/VIP. HYPOTHESES : ascenseur 1x1, proba de reservation 30 % pour l'Habitue, electricite 80 EUR/mois, petit-dejeuner non fait.",
+    "_note": "GDD v19 s6 : Hotel Standard 80 EUR/nuit, 4 chambres de base 10 000 EUR, extensible a 8 chambres (2 500 EUR/chambre), sejours 1-3 nuits, check-out force le dimanche, reserve aux Habitues/Voyageurs/VIP. HYPOTHESES : ascenseur 1x1, proba de reservation 30 % pour l'Habitue, petit-dejeuner non fait.",
     "tarif": 80,
     "chambres": 4,
     "chambres_max": 8,
@@ -831,7 +904,7 @@
     "proba": {
       "habitue": 0.3
     },
-    "elec_mois": 80
+    "elec_mois": 200
   },
   "extension3": {
     "_note": "GDD v19 s6 : 25 000 EUR, salle 32x24 (palier 3), loyer +1 200 EUR/mois. HYPOTHESES : 8 emplacements de machines, electricite +80 EUR/mois.",

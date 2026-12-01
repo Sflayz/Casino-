@@ -35,6 +35,9 @@ func _ready() -> void:
 	if "--test-ext" in args:
 		_test_ext()
 		return
+	if "--test-t3" in args:
+		_test_t3()
+		return
 	if "--test-hotel" in args:
 		_test_hotel()
 		return
@@ -230,6 +233,9 @@ func _shot(args: PackedStringArray) -> void:
 		if args.has("--models"):
 			GameManager.tier = 1
 			var ids := ["pharaon", "neon", "ocean"]
+			if args.has("--t3"):
+				ids = ["cyber", "dragon", "royal"]
+				g.machines[3].set_model("jukebox")
 			for i in 3:
 				g.machines[i].set_model(ids[i])
 		if args.has("--deco"):
@@ -1431,4 +1437,41 @@ func _test_hotel() -> void:
 	DirAccess.remove_absolute(SaveManager.path("3"))
 	print("TEST sauvegarde hôtel + Ext 3 : %s" % r9)
 	print("FIN TEST HOTEL : %s" % ("OK" if r0 and r1 and r2 and r3 and r4 and r5 and r6 and r7 and r8 and r9 else "ECHEC"))
+	get_tree().quit()
+
+
+func _test_t3() -> void:
+	GameManager.new_game("standard")
+	var g := Game.new()
+	g.speed = 0
+	add_child(g)
+	GameManager.tier = 2
+	var av: Array = Models.available(2)
+	var r0: bool = av.size() == 11 and Models.available(1).size() == 7
+	print("TEST modèles disponibles : palier 1=%d, palier 2=%d -> %s" % [Models.available(1).size(), av.size(), r0])
+	var r1 := true
+	for id in ["cyber", "dragon", "royal", "jukebox"]:
+		var n := 250000
+		var tot := 0.0
+		for i in n:
+			tot += float(g.roll(id))
+		var rtp: float = tot / n
+		var want: float = float(Models.info(id)["rtp"]) + (float(Data.g("machines.rtp")) - float(Data.g("machines.rtp_ref")))
+		var ok: bool = absf(rtp - want) < 0.02
+		r1 = r1 and ok
+		print("  %s : RTP mesuré %.3f (attendu %.2f) %s" % [Models.nom(id), rtp, want, "OK" if ok else "ECHEC"])
+	var m0: Machine = g.machines[0]
+	var e0: float = g.machines_elec()
+	m0.set_model("cyber")
+	var r2: bool = absf(g.machines_elec() - (e0 + 30.0)) < 0.01
+	print("TEST électricité T3 : +30 €/mois pour un modèle à 50 € -> %s" % r2)
+	g.machines[1].set_model("jukebox")
+	g.machines[2].set_model("dragon")
+	g.day = 5
+	var f: float = g.t3_aff_mult()
+	var r3: bool = absf(f - (1.0 + 0.05 + 0.04)) < 0.001
+	g.day = 1
+	var r4: bool = absf(g.t3_aff_mult() - 1.05) < 0.001
+	print("TEST aimant/week-end : samedi ×%.2f, mardi ×%.2f -> %s" % [f, g.t3_aff_mult(), r3 and r4])
+	print("FIN TEST T3 : %s" % ("OK" if r0 and r1 and r2 and r3 and r4 else "ECHEC"))
 	get_tree().quit()

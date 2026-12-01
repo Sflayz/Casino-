@@ -1156,7 +1156,7 @@ func _gen_arrivals() -> void:
 	var aff: float = Data.g("affluence.jours")[JOURS[day % 7]]
 	var f_ren: float = float(Data.g("renovation.affluence_x")) if GameManager.renovated else 1.0
 	var f_roue: float = GameManager.roue_aff() if (not wheel.is_empty() and GameManager.roue_error() == "") else 1.0
-	var n := int(round(Data.rng.randf_range(lo, hi) * aff * f_note * f_ren * f_roue))
+	var n := int(round(Data.rng.randf_range(lo, hi) * aff * f_note * f_ren * f_roue * t3_aff_mult()))
 	var segs: Array = Data.g("affluence.courbe")
 	var weights: Array = []
 	var tot := 0.0
@@ -1178,6 +1178,29 @@ func _gen_arrivals() -> void:
 
 func clock_text() -> String:
 	return TimeManager.clock_text()
+
+# Électricité des machines : 20 €/mois (T1-T2), 50 €/mois (T3) selon le modèle posé.
+func machines_elec() -> float:
+	var e := 0.0
+	for m in machines:
+		if m.owned:
+			e += Models.elec(m.model)
+	return e
+
+# Jukebox : effet aimant sur les passants ; Dragon Fortune : affluence du week-end (hypothèses, voir params machines.t3).
+func t3_aff_mult() -> float:
+	var t3: Dictionary = Data.g("machines.t3")
+	var nj := 0
+	var nd := 0
+	for m in machines:
+		if m.owned and m.model == "jukebox":
+			nj += 1
+		elif m.owned and m.model == "dragon":
+			nd += 1
+	var f := minf(float(t3["aimant_max"]), nj * float(t3["aimant"]))
+	if day % 7 >= 4:          # vendredi, samedi, dimanche
+		f += minf(float(t3["weekend_max"]), nd * float(t3["weekend"]))
+	return 1.0 + f
 
 func n_owned() -> int:
 	var n := 0
@@ -2062,7 +2085,7 @@ func _end_day() -> void:
 	var cf: Dictionary = Data.g("charges")
 	var couts: float = GameManager.diff()["couts"]
 	var loyer: float = cf["loyer_mois"] * couts * rent_mult()
-	var elec: float = n * float(Data.g("machines.electricite_mois")) + atms.size() * float(Data.g("atm.electricite_mois")) + (float(Data.g("bar.electricite_mois")) if not bar.is_empty() else 0.0) + (float(Data.g("roue.electricite_mois")) if not wheel.is_empty() else 0.0) + (float(Data.g("blackjack.electricite_mois")) if not table.is_empty() else 0.0) + (float(Data.g("roulette.electricite_mois")) if not roul.is_empty() else 0.0) + (float(Data.g("poker.electricite_mois")) if not pok.is_empty() else 0.0) + (float(Data.g("hotel.elec_mois")) if has_hotel() else 0.0) + (float(Data.g("cameras.elec_poste")) if has_poste() else 0.0) + cam_count() * float(Data.g("cameras.elec_camera")) + (float(Data.g("extension1.electricite_mois")) if GameManager.extension >= 1 else 0.0) + (float(Data.g("extension2.electricite_mois")) if GameManager.extension >= 2 else 0.0) + (float(Data.g("extension3.electricite_mois")) if GameManager.extension >= 3 else 0.0)
+	var elec: float = machines_elec() + atms.size() * float(Data.g("atm.electricite_mois")) + (float(Data.g("bar.electricite_mois")) if not bar.is_empty() else 0.0) + (float(Data.g("roue.electricite_mois")) if not wheel.is_empty() else 0.0) + (float(Data.g("blackjack.electricite_mois")) if not table.is_empty() else 0.0) + (float(Data.g("roulette.electricite_mois")) if not roul.is_empty() else 0.0) + (float(Data.g("poker.electricite_mois")) if not pok.is_empty() else 0.0) + (float(Data.g("hotel.elec_mois")) if has_hotel() else 0.0) + (float(Data.g("cameras.elec_poste")) if has_poste() else 0.0) + cam_count() * float(Data.g("cameras.elec_camera")) + (float(Data.g("extension1.electricite_mois")) if GameManager.extension >= 1 else 0.0) + (float(Data.g("extension2.electricite_mois")) if GameManager.extension >= 2 else 0.0) + (float(Data.g("extension3.electricite_mois")) if GameManager.extension >= 3 else 0.0)
 	var prov: float = (loyer + elec) / cf["jours_par_mois"]          # provision journalière (indicateur et simu)
 	var brut: float = st["mises"] - st["gains"] + st["atm_frais"] + other_net()
 	var salaires: float = StaffManager.daily_salaries() * couts

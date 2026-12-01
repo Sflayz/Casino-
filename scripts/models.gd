@@ -9,8 +9,12 @@ const DATA := {
 	"pharaon": {"sheet": "symbols_pharaon", "body": "machine_pharaon", "n": 6, "win": {50: 5, 25: 5, 10: 4, 5: 3, 3: 2, 2: 1}, "pair": 0},
 	"saloon": {"sheet": "symbols_saloon", "body": "machine_saloon", "n": 6, "win": {50: 5, 25: 5, 10: 4, 5: 3, 3: 2, 2: 1}, "pair": 0},
 	"ocean": {"sheet": "symbols_ocean", "body": "machine_ocean", "n": 6, "win": {50: 5, 25: 5, 10: 4, 5: 3, 3: 2, 2: 1}, "pair": 0},
+	"cyber": {"sheet": "symbols_cyber", "body": "machine_cyber", "n": 6, "win": {50: 5, 25: 5, 10: 4, 5: 3, 3: 2, 2: 1}, "pair": 0},
+	"dragon": {"sheet": "symbols_dragon", "body": "machine_dragon", "n": 6, "win": {50: 5, 25: 5, 10: 4, 5: 3, 3: 2, 2: 1}, "pair": 0},
+	"royal": {"sheet": "symbols_royal", "body": "machine_royal", "n": 6, "win": {50: 5, 25: 5, 10: 4, 5: 3, 3: 2, 2: 1}, "pair": 0},
+	"jukebox": {"sheet": "symbols_jukebox", "body": "machine_jukebox", "n": 6, "win": {50: 5, 25: 5, 10: 4, 5: 3, 3: 2, 2: 1}, "pair": 0},
 }
-const ORDER := ["rouillee", "clover", "bandit", "neon", "pharaon", "saloon", "ocean"]
+const ORDER := ["rouillee", "clover", "bandit", "neon", "pharaon", "saloon", "ocean", "cyber", "dragon", "royal", "jukebox"]
 
 static func info(id: String) -> Dictionary:
 	return Data.g("machines.modeles")[id]
@@ -20,6 +24,9 @@ static func nom(id: String) -> String:
 
 static func price(id: String) -> float:
 	return float(info(id)["prix"])
+
+static func elec(id: String) -> float:
+	return float(info(id).get("elec", Data.g("machines.electricite_mois")))
 
 static func panne(id: String) -> float:
 	return float(info(id)["panne"])

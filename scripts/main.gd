@@ -35,6 +35,9 @@ func _ready() -> void:
 	if "--test-ext" in args:
 		_test_ext()
 		return
+	if "--test-cam" in args:
+		_test_cam()
+		return
 	if "--test-pok" in args:
 		_test_pok()
 		return
@@ -236,6 +239,10 @@ func _shot(args: PackedStringArray) -> void:
 			g.buy_revet("murs")
 			g.put_bin(Vector2i(3, 6), "plante")
 			g.put_bin(Vector2i(10, 8), "statue")
+		if args.has("--cam"):
+			GameManager.tier = 2
+			g.put_bin(Vector2i(2, 3), "poste")
+			g.put_bin(Vector2i(8, 6), "camera")
 		if args.has("--pok"):
 			GameManager.tier = 2
 			g.put_pok(Vector2i(3, 8))
@@ -1285,4 +1292,60 @@ func _test_pok() -> void:
 	DirAccess.remove_absolute(SaveManager.path("3"))
 	print("TEST poker sauvegarde : %s" % r5)
 	print("FIN TEST POK : %s" % ("OK" if r0 and r1 and r3 and r4 and r5 else "ECHEC"))
+	get_tree().quit()
+
+
+func _test_cam() -> void:
+	GameManager.new_game("standard")
+	GameManager.tier = 2
+	var g := Game.new()
+	g.speed = 0
+	add_child(g)
+	g.put_bin(Vector2i(2, 3), "poste")
+	g.put_bin(Vector2i(6, 6), "camera")
+	var r0: bool = g.has_poste() and g.cam_count() == 1 and g.cam_cover(Vector2(7 * 32, 7 * 32)) and not g.cam_cover(Vector2(20 * 32, 14 * 32))
+	print("TEST couverture caméra (rayon 6) : %s" % r0)
+	var pts0 := PrestigeManager.points
+	var r1: bool = absf(PrestigeManager.points - pts0) < 0.01
+	g.open_doors()
+	g.arrivals.clear()
+	var make := func(pos: Vector2) -> Client:
+		var c := Client.new()
+		g.ents.add_child(c)
+		c.setup(g, "habitue", 1.0, 600.0, 0.03)
+		c.position = pos
+		c.state = Client.S.PLAY
+		c.started = true
+		c.cheater = true
+		c.cheat_rate = 1200.0
+		c.cheat_stay = 180.0
+		g.clients.append(c)
+		return c
+	var near: Client = make.call(Vector2(7 * 32, 7 * 32))
+	var far: Client = make.call(Vector2(20 * 32, 14 * 32))
+	var m0: float = g.money
+	Data.P["cameras"]["detect"] = 1.0
+	g._cheat_tick(10.0)
+	var r2: bool = near.state == Client.S.LEAVE and far.state != Client.S.LEAVE and g.cheat_caught == 1
+	print("TEST détection : proche expulsé=%s, hors champ non repéré=%s, volé %.0f € -> %s" % [near.state == Client.S.LEAVE, far.state != Client.S.LEAVE, m0 - g.money, r2])
+	var v0: float = g.money
+	g._cheat_tick(60.0)
+	var r3: bool = absf((v0 - g.money) - 1200.0) < 1.0
+	print("TEST siphon : 1 h = %.0f € (attendu 1200) -> %s" % [v0 - g.money, r3])
+	var o := g.interactions(far.position)
+	var r4: bool = o.any(func(x): return x["type"] == "expel")
+	g.expel_cheater(far, "Tricheur expulsé")
+	var r5: bool = far.state == Client.S.LEAVE and g.cheat_caught == 2
+	print("TEST expulsion manuelle : interaction=%s, expulsé=%s" % [r4, r5])
+	var saved := SaveManager.save("3", g)
+	g.queue_free()
+	GameManager.new_game("standard")
+	var loaded := SaveManager.load_slot("3")
+	var g2 := Game.new()
+	g2.speed = 0
+	add_child(g2)
+	var r6: bool = saved and loaded and g2.has_poste() and g2.cam_count() == 1
+	DirAccess.remove_absolute(SaveManager.path("3"))
+	print("TEST caméras sauvegarde : %s" % r6)
+	print("FIN TEST CAM : %s" % ("OK" if r0 and r1 and r2 and r3 and r4 and r5 and r6 else "ECHEC"))
 	get_tree().quit()

@@ -488,7 +488,8 @@
     "proba_par_jour": 0.4,
     "coupure_min": 25,
     "bus_clients": 14,
-    "fuite_flaques": 4
+    "fuite_flaques": 4,
+    "tricheur_proba": 0.5
   },
   "bar": {
     "_note": "HYPOTHESES autour du GDD : bar 3 000 EUR, 4x2, 6 places, 1 barman ; soda 15 EUR, cocktail 80 EUR, marge nette 75 %. Soif +20 %/h (v19). Le reste est invente.",
@@ -692,6 +693,12 @@
         "Boiseries acajou",
         "Panneaux néon"
       ]
+    },
+    "poste": {
+      "prix": 1500
+    },
+    "camera": {
+      "prix": 600
     }
   },
   "vigile": {
@@ -781,5 +788,28 @@
     },
     "frust_perte": 3.0,
     "frust_gain": -3.0
+  },
+  "cameras": {
+    "_note": "GDD v19 s6 : poste de videosurveillance 1 500 EUR (2x1 dans le GDD, 1x1 ici) + 600 EUR/camera, rayon 6 tuiles, detection tricheurs 65 % (camera seule) / 95 % (camera + vigile) en moins de 10 min. HYPOTHESES : max 6 cameras, electricite poste 30 + 10/camera, une verification toutes les 10 min.",
+    "rayon": 6,
+    "detect": 0.65,
+    "detect_vigile": 0.95,
+    "intervalle_min": 10,
+    "max": 6,
+    "elec_poste": 30,
+    "elec_camera": 10
+  },
+  "tricheur": {
+    "_note": "GDD v19 s10 : tricheurs et compteurs de cartes, 300 a 2 000 EUR/h siphonnes s'ils ne sont pas interceptes. HYPOTHESES : evenement a partir du palier 2, sejour 180 min, budget 400-900.",
+    "gain_h": [
+      300,
+      2000
+    ],
+    "sejour_min": 180,
+    "budget": [
+      400,
+      900
+    ],
+    "palier_min": 2
   }
 }

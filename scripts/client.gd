@@ -17,6 +17,11 @@ var wheel_spins := 0
 var table_seat := Vector2i(-1, -1)
 var table_refused := false
 var roul_refused := false
+var cheater := false
+var cheat_rate := 0.0
+var cheat_stay := 0.0
+var cheat_t := 0.0
+var cheat_vole := 0.0
 var pok_refused := false
 var table_kind := "bj"
 var hands_left := 0
@@ -157,6 +162,10 @@ var witness := false
 var unpleasant := false
 
 func _draw() -> void:
+	if cheater and int(Time.get_ticks_msec() / 400) % 2 == 0:
+		draw_circle(Vector2(0, -44), 5.0, Color(0.1, 0.05, 0.1))
+		draw_circle(Vector2(0, -44), 3.5, Color(1.0, 0.85, 0.2))
+		draw_circle(Vector2(0, -44), 1.5, Color(0.8, 0.1, 0.1))
 	if frust > 8.0 and state != S.REFUSED:
 		var w := 18
 		draw_rect(Rect2(-w / 2 - 1, -34, w + 2, 4), Color(0.09, 0.05, 0.1))

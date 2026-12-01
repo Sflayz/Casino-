@@ -17,7 +17,7 @@ var ghost_roul: Sprite2D
 var ghost_pok: Sprite2D
 var ghost_bin: Sprite2D
 var model_sel := "rouillee"
-const DECO := ["bin", "plante", "statue"]
+const DECO := ["bin", "plante", "statue", "poste", "camera"]
 const ITEMS := {
 	"machine": {"nom": "Machine Rouillée 777", "prix": 350.0},
 	"pause": {"nom": "Salle de Pause", "prix": 1200.0},
@@ -30,6 +30,8 @@ const ITEMS := {
 	"bin": {"nom": "Poubelle", "prix": 120.0},
 	"plante": {"nom": "Plante", "prix": 150.0},
 	"statue": {"nom": "Statue", "prix": 600.0},
+	"poste": {"nom": "Poste de surveillance", "prix": 1500.0},
+	"camera": {"nom": "Caméra", "prix": 600.0},
 }
 const RESELL := 0.5
 
@@ -215,12 +217,18 @@ func _process(_d: float) -> void:
 		ghost_pause.modulate = col
 
 func _draw() -> void:
+	if g.has_poste():
+		var rr: float = float(Data.g("cameras.rayon")) * 32.0
+		for cb in g.cam_nodes():
+			draw_circle(Vector2(cb["tile"].x * 32 + 16, cb["tile"].y * 32 + 16), rr, Color(0.3, 0.6, 1.0, 0.10))
 	for y in range(2, g.rows - 1):
 		for x in range(1, g.cols - 1):
 			draw_rect(Rect2(x * 32, y * 32, 32, 32), Color(1, 1, 1, 0.16), false, 1.0)
 	if tile.x >= 0:
 		draw_rect(Rect2(tile.x * 32, tile.y * 32, 32, 32), Color(1, 0.9, 0.5, 0.35) if tool != "sell" else Color(1, 0.3, 0.3, 0.35), false, 2.0)
 		var kind: String = item if tool == "place" else (carried["kind"] if carried != null else "")
+		if kind == "camera":
+			draw_circle(Vector2(tile.x * 32 + 16, tile.y * 32 + 16), float(Data.g("cameras.rayon")) * 32.0, Color(0.3, 0.6, 1.0, 0.14))
 		if kind == "machine" or kind == "atm":
 			draw_rect(Rect2(tile.x * 32 + 4, (tile.y + 1) * 32 + 4, 24, 24), Color(0.5, 0.9, 1.0, 0.18))
 
@@ -380,7 +388,23 @@ func _place_new() -> void:
 		UI.sfx("error")
 		g.msg("Pas assez de trésorerie (%s)." % Data.money(price), UI.RED)
 		return
-	if DECO.has(item):
+	if item == "poste" or item == "camera":
+		if GameManager.tier < 2:
+			g.msg("La vidéosurveillance se débloque au palier 2 (F4).", UI.DIM)
+			UI.sfx("error")
+			return
+		if item == "poste" and g.has_poste():
+			g.msg("Un seul poste de surveillance.", UI.DIM)
+			UI.sfx("error")
+			return
+		if item == "camera" and (not g.has_poste() or g.cam_count() >= int(Data.g("cameras.max"))):
+			g.msg("Il faut un poste de surveillance (max %d caméras)." % int(Data.g("cameras.max")), UI.DIM)
+			UI.sfx("error")
+			return
+		g.money -= price
+		g.put_bin(tile, item)
+		g.msg("%s posé(e) (-%d €)." % [ITEMS[item]["nom"], int(price)], UI.GOLD_L)
+	elif DECO.has(item):
 		g.money -= price
 		g.put_bin(tile, item)
 		if item == "bin":
@@ -389,11 +413,11 @@ func _place_new() -> void:
 			g.msg("%s posée (-%d €) : Prestige %d pts." % [ITEMS[item]["nom"], int(price), int(PrestigeManager.points)], UI.GOLD_L)
 	elif item == "pok":
 		if GameManager.tier < 2:
-			g.msg("La Poker se débloque au palier 2 (F4).", UI.DIM)
+			g.msg("Le Poker se débloque au palier 2 (F4).", UI.DIM)
 			UI.sfx("error")
 			return
 		if not g.pok.is_empty():
-			g.msg("Une seule Poker pour l'instant.", UI.DIM)
+			g.msg("Un seul Poker pour l'instant.", UI.DIM)
 			UI.sfx("error")
 			return
 		g.money -= price

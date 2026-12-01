@@ -74,6 +74,8 @@ var cols := 16
 var rows := 12             # largeur de la salle en tuiles (16 → 24 avec l'Extension 1)
 var room_view: RoomView
 var sign_board: Control
+var cheat_stolen := 0.0
+var cheat_caught := 0
 var bins_extra: Array = []     # poubelles achetées : {"tile", "node"}
 var table := {}            # table de Blackjack : {"tile", "nodes"}
 var table_occ := {}
@@ -1101,6 +1103,8 @@ func _roll_event() -> void:
 	if Data.rng.randf() > float(ev["proba_par_jour"]):
 		return
 	var kinds: Array = ["coupure", "bus", "fuite"]
+	if GameManager.tier >= int(Data.g("tricheur.palier_min")) and (not machines.is_empty()):
+		kinds.append("tricheur")
 	event_today = kinds[Data.rng.randi() % kinds.size()]
 	event_t = Data.rng.randf_range(90.0, 360.0)
 	days_since_event = 0
@@ -1119,6 +1123,14 @@ func _fire_event() -> void:
 		"bus":
 			msg("Un bus de touristes se gare devant le casino !", UI.GOLD_L)
 			UI.sfx("door", 1.0, -8.0)
+		"tricheur":
+			_spawn_client()
+			var cl: Client = clients[clients.size() - 1]
+			cl.cheater = true
+			cl.cheat_rate = Data.rng.randf_range(float(Data.g("tricheur.gain_h")[0]), float(Data.g("tricheur.gain_h")[1]))
+			cl.budget = roundf(Data.rng.randf_range(float(Data.g("tricheur.budget")[0]), float(Data.g("tricheur.budget")[1])))
+			cl.budget0 = cl.budget
+			cl.cheat_stay = float(Data.g("tricheur.sejour_min"))
 		"fuite":
 			msg("Grosse fuite au plafond : le sol est trempé !", UI.CYAN)
 			for i in int(ev["fuite_flaques"]):
@@ -1232,6 +1244,7 @@ func step(dm: float) -> void:
 			arr_i += 1
 		_litter_tick(dm)
 		_care_tick(dm)
+		_cheat_tick(dm)
 		leak_t -= dm
 		if leak_t <= 0.0:
 			leak_t = Data.rng.randf_range(100, 180) * leak_mult()
@@ -1460,6 +1473,80 @@ func breakdown(c: Client, m: Machine) -> void:
 	fx("sparks", m.position + Vector2(0, -26), 16)
 	fx("smoke", m.position + Vector2(0, -36), 6)
 	msg("Panne ! La machine %d crache des étincelles." % (m.idx + 1), UI.RED)
+
+# ------------------------------------------------------------------ caméras et tricheurs (C5 / I10)
+func cam_nodes() -> Array:
+	var out: Array = []
+	for b in bins_extra:
+		if b["kind"] == "camera":
+			out.append(b)
+	return out
+
+func has_poste() -> bool:
+	for b in bins_extra:
+		if b["kind"] == "poste":
+			return true
+	return false
+
+func cam_count() -> int:
+	return cam_nodes().size()
+
+func cam_cover(pos: Vector2) -> bool:
+	if not has_poste():
+		return false
+	var r: float = float(Data.g("cameras.rayon")) * 32.0
+	for b in cam_nodes():
+		if Vector2(b["tile"].x * 32 + 16, b["tile"].y * 32 + 16).distance_to(pos) <= r:
+			return true
+	return false
+
+func _cheat_tick(dm: float) -> void:
+	for c in clients.duplicate():
+		if not c.cheater or c.state == Client.S.LEAVE:
+			continue
+		c.cheat_stay -= dm
+		if c.state in [Client.S.PLAY, Client.S.TABLE]:
+			var v: float = c.cheat_rate * dm / 60.0
+			money -= v
+			cheat_stolen += v
+			c.cheat_vole += v
+			c.cheat_t += dm
+			if c.cheat_t >= float(Data.g("cameras.intervalle_min")):
+				c.cheat_t = 0.0
+				if cam_cover(c.position):
+					var p: float = float(Data.g("cameras.detect_vigile" if vigile_present() else "cameras.detect"))
+					if Data.rng.randf() < p:
+						expel_cheater(c, "Un tricheur est repéré par les caméras et expulsé !")
+						continue
+		if c.cheat_stay <= 0.0:
+			msg("Un tricheur est reparti avec %d € sans être repéré." % int(c.cheat_vole), UI.RED)
+			UI.sfx("error", 0.8, -6.0)
+			expel_cheater(c, "")
+
+func expel_cheater(c: Client, txt: String) -> void:
+	if c.state == Client.S.LEAVE:
+		return
+	if txt != "":
+		cheat_caught += 1
+		msg("%s (%d € déjà volés)." % [txt, int(c.cheat_vole)], UI.GOLD_L)
+		UI.sfx("coin", 1.0, -4.0)
+	c.cheater = false
+	if c.machine != null:
+		if c.machine.occupant == c:
+			c.machine.occupant = null
+			if c.machine.state != "broken":
+				c.machine.set_state("idle")
+		if c.machine.reserved == c:
+			c.machine.reserved = null
+	for o in [table_occ, roul_occ, pok_occ, bar_occ]:
+		for k in o.keys():
+			if o[k] == c:
+				o.erase(k)
+	queue.erase(c)
+	lobby.erase(c)
+	c.state = Client.S.LEAVE
+	c.go_to(DOOR)
+	c.set_bubble(-1)
 
 func vigile_present() -> bool:
 	for s in staff_nodes.values():
@@ -1720,7 +1807,7 @@ func refresh_prestige() -> void:
 	var pts := 0.0
 	for b in bins_extra:
 		var k: String = b["kind"]
-		if k == "bin":
+		if k == "bin" or k == "poste" or k == "camera":
 			continue
 		cnt[k] = int(cnt.get(k, 0)) + 1
 		if cnt[k] <= int(Data.g("deco.max_par_type")):
@@ -1800,6 +1887,8 @@ func interactions(pos: Vector2) -> Array:
 		var locked := Time.get_ticks_msec() < caisse_lock
 		out.append({"type": "caisse", "pos": counter_c, "r": 46.0, "hold": 1.5, "prompt": "Caisse : tape = 3 boutons, maintiens = sûr" if not locked else "Caisse bloquée (%d s)" % ceili((caisse_lock - Time.get_ticks_msec()) / 1000.0), "locked": locked})
 	for cl in clients:
+		if cl.cheater and cl.state in [Client.S.PLAY, Client.S.TABLE]:
+			out.append({"type": "expel", "pos": cl.position, "r": 40.0, "hold": 0.0, "ref": cl, "prompt": "Expulser le tricheur"})
 		if cl.frust >= 85.0 and cl.state in [Client.S.PLAY, Client.S.LOBBY, Client.S.QUEUE] and not (cl.comped and cl.dialogued):
 			out.append({"type": "calm", "pos": cl.position, "r": 40.0, "hold": 0.0, "ref": cl, "prompt": "Calmer ce client"})
 	for m in machines:
@@ -1879,7 +1968,7 @@ func _end_day() -> void:
 	var cf: Dictionary = Data.g("charges")
 	var couts: float = GameManager.diff()["couts"]
 	var loyer: float = cf["loyer_mois"] * couts * rent_mult()
-	var elec: float = n * float(Data.g("machines.electricite_mois")) + atms.size() * float(Data.g("atm.electricite_mois")) + (float(Data.g("bar.electricite_mois")) if not bar.is_empty() else 0.0) + (float(Data.g("roue.electricite_mois")) if not wheel.is_empty() else 0.0) + (float(Data.g("blackjack.electricite_mois")) if not table.is_empty() else 0.0) + (float(Data.g("roulette.electricite_mois")) if not roul.is_empty() else 0.0) + (float(Data.g("poker.electricite_mois")) if not pok.is_empty() else 0.0) + (float(Data.g("extension1.electricite_mois")) if GameManager.extension >= 1 else 0.0) + (float(Data.g("extension2.electricite_mois")) if GameManager.extension >= 2 else 0.0)
+	var elec: float = n * float(Data.g("machines.electricite_mois")) + atms.size() * float(Data.g("atm.electricite_mois")) + (float(Data.g("bar.electricite_mois")) if not bar.is_empty() else 0.0) + (float(Data.g("roue.electricite_mois")) if not wheel.is_empty() else 0.0) + (float(Data.g("blackjack.electricite_mois")) if not table.is_empty() else 0.0) + (float(Data.g("roulette.electricite_mois")) if not roul.is_empty() else 0.0) + (float(Data.g("poker.electricite_mois")) if not pok.is_empty() else 0.0) + (float(Data.g("cameras.elec_poste")) if has_poste() else 0.0) + cam_count() * float(Data.g("cameras.elec_camera")) + (float(Data.g("extension1.electricite_mois")) if GameManager.extension >= 1 else 0.0) + (float(Data.g("extension2.electricite_mois")) if GameManager.extension >= 2 else 0.0)
 	var prov: float = (loyer + elec) / cf["jours_par_mois"]          # provision journalière (indicateur et simu)
 	var brut: float = st["mises"] - st["gains"] + st["atm_frais"]
 	var salaires: float = StaffManager.daily_salaries() * couts
@@ -2085,6 +2174,8 @@ func _actions(delta: float) -> void:
 			hud.open_repair(o["ref"])
 		elif o["type"] == "calm":
 			hud.modals.open_calm(o["ref"])
+		elif o["type"] == "expel":
+			expel_cheater(o["ref"], "Tricheur expulsé")
 
 # ------------------------------------------------------------------ vue (sous-viewport + caméra)
 func _build_viewport() -> void:

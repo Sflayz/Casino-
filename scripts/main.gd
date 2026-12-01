@@ -131,6 +131,19 @@ func _shot(args: PackedStringArray) -> void:
 			g.step(0.1)
 		g._spawn_puddle()
 		g._spawn_puddle()
+		for a in args:
+			if a.begins_with("--modal="):
+				var kind := a.substr(8)
+				if kind == "repair":
+					g.machines[2].set_state("broken")
+					g.hud.open_repair(g.machines[2])
+				elif g.clients.size() > 0:
+					var c0: Client = g.clients[0]
+					c0.frust = 91.0
+					if kind == "cash":
+						g.hud.modals.open_cash(c0)
+					else:
+						g.hud.modals.open_calm(c0)
 		if scene == "game":
 			for c in g.clients:
 				if c.state == Client.S.PLAY:
@@ -184,12 +197,44 @@ func _test() -> void:
 	print("TEST cible réparer: ", g.work_target.get("type", "-"))
 	g.hud.open_repair(m)
 	print("TEST mini-jeu ouvert: ", g.minigame_open)
-	g.hud.repair_needle.position.x = g.hud.repair_zone.position.x + 5
+	var md: Modals = g.hud.modals
 	var ev := InputEventKey.new()
 	ev.pressed = true
 	ev.physical_keycode = KEY_E
-	g.hud._input(ev)
+	md.needle.position.x = md.zone.position.x + 5
+	md._input(ev)
+	print("TEST réparation 1/2: hits=", md.hits, " (attendu 1)")
+	md.needle.position.x = md.zone.position.x + 5
+	md._input(ev)
 	print("TEST réparée: ", m.state, " minijeu fermé: ", not g.minigame_open)
+	# 3b) raté : étincelles + blocage 3 s
+	m.set_state("broken")
+	g.hud.open_repair(m)
+	md.needle.position.x = md.zone.position.x - 40
+	md._input(ev)
+	print("TEST raté bloque: ", md.lock_t > 2.9, " hits=", md.hits)
+	md.close()
+	m.set_state("idle")
+	# 3c) caisse 3 boutons : tape = modal ; mauvais choix = +5 % et blocage
+	while g.queue.is_empty():
+		g.step(0.5)
+	var cl: Client = g.queue[0]
+	cl.frust = 10.0
+	md.open_cash(cl)
+	var wrong := (md.good + 1) % 3
+	md._cash_pick(wrong)
+	print("TEST caisse erreur: frust=", cl.frust, " bloquée=", Time.get_ticks_msec() < g.caisse_lock)
+	g.caisse_lock = 0
+	md.open_cash(cl)
+	md._cash_pick(md.good)
+	print("TEST caisse bon choix: servi=", not g.queue.has(cl))
+	# 3d) calmer : geste commercial -40 %
+	cl.frust = 90.0
+	var b0: float = cl.budget
+	g.give_comp(cl, g.comp_amount(cl))
+	print("TEST geste commercial: frust=", cl.frust, " budget+", cl.budget - b0, " promo=", cl.promo)
+	g.dialogue_calm(cl)
+	print("TEST dialogue: frust=", cl.frust)
 	# 4) achat
 	g.player.position = Vector2(9 * 32 + 16, 3 * 32 + 16)
 	g._actions(0.1)

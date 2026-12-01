@@ -16,14 +16,9 @@ var prompt_l: Label
 var prompt_bg: NinePatchRect
 var prog: PxBar
 var sun_icon: TextureRect
-var repair_ui: Control
-var repair_needle: ColorRect
-var repair_zone: ColorRect
-var repair_m
-var repair_t := 0.0
-var repair_w := 300.0
 var bilan_ui: Control
 var money_shown := 5000.0
+var modals: Modals
 var card: Control
 var ob_box: Control
 var ob_rows: Array = []
@@ -37,6 +32,9 @@ const PROF_NOM := {"curieux": "Curieux", "habitue": "Habitué", "mauvais_perdant
 func setup(game) -> void:
 	g = game
 	layer = 10
+	modals = Modals.new()
+	add_child(modals)
+	modals.setup(game)
 	# --- barre du haut
 	add_child(UI.panel(Rect2(8, 4, 944, 38), "ui_panel_slim", 8))
 	sun_icon = TextureRect.new()
@@ -195,8 +193,6 @@ func _process(delta: float) -> void:
 	_update_ob(delta)
 	_update_prompt()
 	_update_card()
-	if repair_ui != null:
-		_update_repair(delta)
 
 func _update_ob(delta: float) -> void:
 	var ob: Onboarding = g.ob
@@ -338,84 +334,9 @@ func _update_card() -> void:
 		mp = g.world_to_screen(c.position)
 	card.position = Vector2(clampf(mp.x + 16, 232, 728 - 176), clampf(mp.y + 12, 52, 428 - 128))
 
-# ------------------------------------------------------------------ mini-jeu de réparation
+# ------------------------------------------------------------------ mini-jeux
 func open_repair(m) -> void:
-	if g.minigame_open:
-		return
-	g.minigame_open = true
-	repair_m = m
-	repair_t = 0.0
-	UI.sfx("click")
-	repair_ui = Control.new()
-	repair_ui.mouse_filter = Control.MOUSE_FILTER_STOP
-	add_child(repair_ui)
-	var shade := ColorRect.new()
-	shade.color = Color(0, 0, 0, 0.55)
-	shade.size = Vector2(960, 540)
-	repair_ui.add_child(shade)
-	repair_ui.add_child(UI.panel(Rect2(280, 170, 400, 170), "ui_panel", 8))
-	var t := UI.label("Réparation — machine n°%d" % (m.idx + 1), 2, UI.GOLD)
-	t.position = Vector2(300, 186)
-	repair_ui.add_child(t)
-	var h := UI.label("Arrête l'aiguille dans la zone verte.\nE, Espace ou clic.", 1, UI.CREAM)
-	h.position = Vector2(300, 216)
-	repair_ui.add_child(h)
-	repair_ui.add_child(UI.nine("ui_bar_back", Rect2(310, 262, 340, 26), 3))
-	var zw := randf_range(46, 64)
-	var zx := randf_range(20, repair_w - zw - 10)
-	repair_zone = ColorRect.new()
-	repair_zone.color = Color("3fae66")
-	repair_zone.position = Vector2(320 + zx, 266)
-	repair_zone.size = Vector2(zw, 18)
-	repair_ui.add_child(repair_zone)
-	repair_needle = ColorRect.new()
-	repair_needle.color = UI.GOLD_L
-	repair_needle.size = Vector2(4, 24)
-	repair_ui.add_child(repair_needle)
-	var cancel := UI.button("Laisser", "red", Vector2(100, 30))
-	cancel.position = Vector2(290 + 300, 300)
-	cancel.pressed.connect(_close_repair)
-	repair_ui.add_child(cancel)
-
-func _update_repair(delta: float) -> void:
-	repair_t += delta
-	var ph := fmod(repair_t * 1.25, 2.0)
-	var x := ph if ph < 1.0 else 2.0 - ph
-	repair_needle.position = Vector2(320 + x * (repair_w - 4), 263)
-
-func _input(e: InputEvent) -> void:
-	if repair_ui == null:
-		return
-	var hit := false
-	if e is InputEventKey and e.pressed and not e.echo and (e.physical_keycode == KEY_E or e.physical_keycode == KEY_SPACE):
-		hit = true
-	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and repair_ui != null:
-		var mp := get_viewport().get_mouse_position()
-		if not Rect2(590, 300, 100, 30).has_point(mp):
-			hit = true
-	if e is InputEventKey and e.pressed and e.physical_keycode == KEY_ESCAPE:
-		_close_repair()
-		return
-	if not hit:
-		return
-	get_viewport().set_input_as_handled()
-	var nx := repair_needle.position.x
-	var ok := nx + 2 >= repair_zone.position.x and nx + 2 <= repair_zone.position.x + repair_zone.size.x
-	if ok:
-		g.repair_machine(repair_m)
-		_close_repair()
-	else:
-		UI.sfx("error")
-		var tw := create_tween()
-		tw.tween_property(repair_ui, "position:x", 6.0, 0.04)
-		tw.tween_property(repair_ui, "position:x", -6.0, 0.06)
-		tw.tween_property(repair_ui, "position:x", 0.0, 0.04)
-
-func _close_repair() -> void:
-	if repair_ui != null:
-		repair_ui.queue_free()
-		repair_ui = null
-	g.minigame_open = false
+	modals.open_repair(m)
 
 # ------------------------------------------------------------------ bilan
 func show_bilan(b: Dictionary) -> void:

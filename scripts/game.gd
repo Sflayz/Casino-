@@ -62,6 +62,7 @@ var counter_spr: Sprite2D
 var sign_letters: Array = []
 var flicker := 0.0
 var ob := Onboarding.new()
+var caisse_lock := 0
 var hint: Node2D
 
 func _ready() -> void:
@@ -530,7 +531,9 @@ func fx(kind: String, pos: Vector2, amount := 14) -> void:
 	get_tree().create_timer(p.lifetime + 0.6).timeout.connect(p.queue_free)
 
 func on_turn(c: Client, m: Machine, mise: float, mult: int) -> void:
-	money += mise - mise * mult
+	var from_promo := minf(c.promo, mise)
+	c.promo -= from_promo
+	money += (mise - from_promo) - mise * mult
 	st["tours"] += 1
 	st["mises"] += mise
 	st["gains"] += mise * mult
@@ -685,7 +688,11 @@ func interactions(pos: Vector2) -> Array:
 	var out: Array = []
 	var counter_c := Vector2(COUNTER.x * 32 + 48, COUNTER.y * 32 + 32)
 	if not queue.is_empty() and queue[0].state == Client.S.QUEUE and queue[0].path.is_empty():
-		out.append({"type": "caisse", "pos": counter_c, "r": 46.0, "hold": 0.8, "prompt": "Encaisser et changer en jetons"})
+		var locked := Time.get_ticks_msec() < caisse_lock
+		out.append({"type": "caisse", "pos": counter_c, "r": 46.0, "hold": 1.5, "prompt": "Caisse : tape = 3 boutons, maintiens = sûr" if not locked else "Caisse bloquée (%d s)" % ceili((caisse_lock - Time.get_ticks_msec()) / 1000.0), "locked": locked})
+	for cl in clients:
+		if cl.frust >= 85.0 and cl.state in [Client.S.PLAY, Client.S.LOBBY, Client.S.QUEUE] and not (cl.comped and cl.dialogued):
+			out.append({"type": "calm", "pos": cl.position, "r": 40.0, "hold": 0.0, "ref": cl, "prompt": "Calmer ce client"})
 	for m in machines:
 		var mc: Vector2 = Vector2(m.tile.x * 32 + 16, m.tile.y * 32 + 48)
 		if m.owned and m.state == "broken":
@@ -702,6 +709,28 @@ func interactions(pos: Vector2) -> Array:
 			bd = d
 			best = [o]
 	return best
+
+func comp_amount(c: Client) -> int:
+	if c.profil == "vip":
+		return clampi(int(round(c.budget0 * 0.1 / 50.0)) * 50, 250, 1000)
+	return clampi(int(round(c.budget0 * 0.2 / 5.0)) * 5, 15, 50)
+
+func give_comp(c: Client, amt: int) -> void:
+	c.comped = true
+	c.promo += amt
+	c.budget += amt
+	c.frust = maxf(0.0, c.frust - 40.0)
+	st["comps"] = st.get("comps", 0) + 1
+	UI.sfx("coin")
+	_popup(c.position + Vector2(0, -30), "+%d jetons promo" % amt, UI.CYAN)
+	msg("Geste commercial : %d € de jetons promo, le client se calme." % amt, UI.CYAN)
+
+func dialogue_calm(c: Client) -> void:
+	c.dialogued = true
+	c.frust = maxf(0.0, c.frust - 20.0)
+	UI.sfx("ding")
+	_popup(c.position + Vector2(0, -30), "-20 %", UI.GREEN)
+	msg("Tu apaises le client par la parole.", UI.GREEN)
 
 func buy_machine(m: Machine) -> void:
 	var price: float = Data.g("machines.prix")
@@ -827,9 +856,16 @@ func _actions(delta: float) -> void:
 	if work_target.get("type", "") != o["type"] or work_target.get("ref", null) != o.get("ref", null):
 		work_progress = 0.0
 	work_target = o
+	if o["type"] == "caisse" and o.get("locked", false):
+		return
 	if o["hold"] > 0.0:
+		if o["type"] == "caisse" and Input.is_action_just_released("interact") and work_progress < 0.3:
+			work_progress = 0.0
+			if not queue.is_empty():
+				hud.modals.open_cash(queue[0])
+			return
 		if Input.is_action_pressed("interact"):
-			player.working = true
+			player.working = o["type"] != "caisse" or work_progress > 0.3
 			player.work_kind = o["type"]
 			if o["type"] == "mop":
 				player.facing = 0
@@ -847,6 +883,8 @@ func _actions(delta: float) -> void:
 			hud.open_repair(o["ref"])
 		elif o["type"] == "buy":
 			buy_machine(o["ref"])
+		elif o["type"] == "calm":
+			hud.modals.open_calm(o["ref"])
 
 # ------------------------------------------------------------------ vue (sous-viewport + caméra)
 func _build_viewport() -> void:

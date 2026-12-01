@@ -108,6 +108,9 @@ var pend_mult := 0
 var pend_mise := 0.0
 var pend_combo: Array = []
 var turn_active := false
+var promo := 0.0
+var comped := false
+var dialogued := false
 
 func _draw() -> void:
 	if frust > 8.0 and state != S.REFUSED:

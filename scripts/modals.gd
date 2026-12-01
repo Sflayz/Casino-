@@ -351,6 +351,21 @@ func _roadmap_build() -> void:
 			g.expand_room()
 			_roadmap_build())
 		xb.disabled = g.money < xp or g.phase != "prep"
+	_sec(body, "DÉCORATION : SOLS ET MURS")
+	if t < 1:
+		_note(body, "Se débloque au palier 1 (Petit Club). Chaque niveau relève le Prestige.", UI.DIM)
+	else:
+		for kind in ["sols", "murs"]:
+			var lv: int = GameManager.sol if kind == "sols" else GameManager.mur
+			var noms: Array = Data.g("deco.%s.noms" % kind)
+			_kv(body, "Sol" if kind == "sols" else "Murs", String(noms[lv]), UI.GOLD_L, 60)
+			if lv < 3:
+				var rk := "sols" if kind == "sols" else "murs"
+				var cost: int = int(g.revet_cost(rk))
+				var rb2 := _btn(body, "%s : %d €" % [noms[lv + 1], cost], "gold", 260, func():
+					g.buy_revet(rk)
+					_roadmap_build())
+				rb2.disabled = g.money < cost or g.phase != "prep"
 	if t < 4:
 		_sec(body, "POUR PASSER À : %s" % String(GameManager.TIER_NAMES[t + 1]).to_upper())
 		var rq: Array = Roadmap.reqs(g)

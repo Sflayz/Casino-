@@ -196,6 +196,16 @@ func _shot(args: PackedStringArray) -> void:
 		if args.has("--ext"):
 			GameManager.tier = 1
 			g.expand_room(true)
+		if args.has("--deco"):
+			GameManager.tier = 1
+			g.money = 50000.0
+			g.buy_revet("sols")
+			g.buy_revet("sols")
+			g.buy_revet("sols")
+			g.buy_revet("murs")
+			g.buy_revet("murs")
+			g.put_bin(Vector2i(3, 6), "plante")
+			g.put_bin(Vector2i(10, 8), "statue")
 		if args.has("--table"):
 			g.put_table(Vector2i(4, 4))
 		if args.has("--wheel"):
@@ -997,5 +1007,13 @@ func _test_bin() -> void:
 	var r2: bool = absf(p1 - 20.0) < 0.1 and absf(p2 - 30.0) < 0.1 and absf(PrestigeManager.points - 15.0) < 0.1
 	print("TEST prestige déco : %.0f / %.0f / %.0f (attendu 20/30/15 : 3 plantes max) -> %s" % [p1, p2, PrestigeManager.points, "OK" if r2 else "ECHEC"])
 	r1 = r1 and r2
+	var m0: float = g.money
+	g.money = 100000.0
+	g.buy_revet("sols")
+	var c1: float = 100000.0 - g.money
+	g.buy_revet("murs")
+	var r3: bool = absf(c1 - 20.0 * 126.0) < 0.1 and absf(PrestigeManager.points - (15.0 + 60.0)) < 0.1 and GameManager.sol == 1 and GameManager.mur == 1
+	print("TEST revêtements : coût sol=%.0f prestige=%.0f -> %s" % [c1, PrestigeManager.points, "OK" if r3 else "ECHEC"])
+	r1 = r1 and r3
 	print("FIN TEST BIN : %s" % ("OK" if r0 and r1 else "ECHEC"))
 	get_tree().quit()

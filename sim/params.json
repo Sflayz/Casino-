@@ -521,6 +521,47 @@
       "pts": 15
     },
     "max_par_type": 3,
-    "plafond_pts": 250
+    "plafond_pts": 250,
+    "sols": {
+      "_note": "niv 1 moquette 20 / niv 2 parquet 35 / niv 3 marbre 75 EUR par tuile (GDD v19 s6). Pts archi : hypothese 60/105/150 par niveau, moyenne sol+mur.",
+      "prix_tuile": [
+        0,
+        20,
+        35,
+        75
+      ],
+      "pts": [
+        0,
+        60,
+        105,
+        150
+      ],
+      "noms": [
+        "Béton fissuré",
+        "Moquette rétro",
+        "Parquet sombre",
+        "Marbre noir & or"
+      ]
+    },
+    "murs": {
+      "prix_tuile": [
+        0,
+        15,
+        30,
+        45
+      ],
+      "pts": [
+        0,
+        60,
+        105,
+        150
+      ],
+      "noms": [
+        "Brique abîmée",
+        "Papier peint velours",
+        "Boiseries acajou",
+        "Panneaux néon"
+      ]
+    }
   }
 }

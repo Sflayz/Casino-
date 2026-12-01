@@ -31,7 +31,18 @@ func _draw() -> void:
 				tex = UI.tex("floor_carpet")
 			else:
 				tex = UI.tex("floor_concrete_a" if variant[Vector2i(x, y)] == 0 else "floor_concrete_b")
-			draw_texture(tex, p)
+			var mod := Color.WHITE
+			if wall:
+				mod = [Color.WHITE, Color(1.25, 0.55, 0.6), Color(1.0, 0.7, 0.45), Color(0.8, 0.6, 1.5)][GameManager.mur]
+			else:
+				var sl: int = GameManager.sol
+				if sl == 1:
+					tex = UI.tex("floor_carpet")
+				elif sl == 2:
+					mod = Color(1.35, 0.8, 0.5)
+				elif sl == 3:
+					mod = Color(0.45, 0.45, 0.55) if (x + y) % 2 == 0 else Color(1.4, 1.2, 0.7)
+			draw_texture(tex, p, mod)
 	draw_texture(UI.tex("door"), Vector2(7 * 32, 11 * 32))
 	# ombres sous le mur du haut et aux angles
 	for i in 6:

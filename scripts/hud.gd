@@ -9,9 +9,6 @@ var money_l: Label
 var stars: StarBar
 var rating_l: Label
 var speed_btns: Array = []
-var mach_rows: Array = []
-var stat_l: Label
-var log_l: Label
 var prompt_l: Label
 var prompt_bg: NinePatchRect
 var prog: PxBar
@@ -27,8 +24,18 @@ var fonds_l: Label
 var prestige_l: Label
 var open_btn: Button
 var phase_l: Label
-var crit_bars: Array = []
-var crit_vals: Array = []
+var gauge: Control
+var gauge_fill: ColorRect
+var ob_panel: NinePatchRect
+var ob_toggle: Button
+var ob_body: Control
+var ob_collapsed := false
+var insp: Control
+var insp_l: Label
+var sel_machine = null
+var toast_box: VBoxContainer
+var toast_seen := 0
+var toasts: Array = []
 var card: Control
 var ob_box: Control
 var ob_rows: Array = []
@@ -42,10 +49,14 @@ const PROF_NOM := {"curieux": "Curieux", "habitue": "Habitué", "mauvais_perdant
 func setup(game) -> void:
 	g = game
 	layer = 10
+	# modales sur leur propre calque, toujours au-dessus du HUD
+	var ml := CanvasLayer.new()
+	ml.layer = 20
+	add_child(ml)
 	modals = Modals.new()
-	add_child(modals)
+	ml.add_child(modals)
 	modals.setup(game)
-	# --- barre du haut
+	# --- barre du haut (fine, pleine largeur)
 	add_child(UI.panel(Rect2(8, 4, 944, 38), "ui_panel_slim", 8))
 	sun_icon = TextureRect.new()
 	sun_icon.texture = UI.icon_tex(14)
@@ -65,13 +76,36 @@ func setup(game) -> void:
 	add_child(fast_l)
 	var coin := TextureRect.new()
 	coin.texture = UI.icon_tex(6)
-	coin.position = Vector2(340, 14)
+	coin.position = Vector2(340, 12)
 	add_child(coin)
 	money_l = UI.label("5 000 €", 2, UI.GOLD_L)
-	money_l.position = Vector2(362, 8)
+	money_l.position = Vector2(362, 7)
 	add_child(money_l)
+	# jauge de fonds de roulement : vert au-dessus du seuil, orange dessous, rouge critique
+	gauge = Control.new()
+	gauge.position = Vector2(362, 28)
+	gauge.size = Vector2(120, 8)
+	gauge.mouse_filter = Control.MOUSE_FILTER_STOP
+	gauge.tooltip_text = "Fonds de roulement : réserve de sécurité (1 500 €).\nSous ce seuil : orange. Sous la moitié : rouge, le prêt d'urgence guette."
+	add_child(gauge)
+	var gback := ColorRect.new()
+	gback.color = Color("1c1222")
+	gback.size = Vector2(120, 8)
+	gback.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gauge.add_child(gback)
+	gauge_fill = ColorRect.new()
+	gauge_fill.size = Vector2(60, 6)
+	gauge_fill.position = Vector2(1, 1)
+	gauge_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gauge.add_child(gauge_fill)
+	var mk := ColorRect.new()
+	mk.color = UI.CREAM
+	mk.size = Vector2(1, 8)
+	mk.position = Vector2(40, 0)
+	mk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gauge.add_child(mk)
 	fonds_l = UI.label("", 1, UI.DIM)
-	fonds_l.position = Vector2(362, 27)
+	fonds_l.position = Vector2(488, 27)
 	add_child(fonds_l)
 	stars = StarBar.new()
 	stars.position = Vector2(566, 14)
@@ -82,7 +116,6 @@ func setup(game) -> void:
 	prestige_l = UI.label("", 1, UI.DIM)
 	prestige_l.position = Vector2(566, 27)
 	add_child(prestige_l)
-	var names := ["pause", "x1", "x2", "x4"]
 	var vals := [0, 1, 2, 4]
 	for i in 4:
 		var b := UI.button("", "gold", Vector2(34, 28))
@@ -93,86 +126,43 @@ func setup(game) -> void:
 		b.pressed.connect(func(): g.speed = vals[i])
 		add_child(b)
 		speed_btns.append(b)
-	# --- panneau gauche : machines
-	add_child(UI.panel(Rect2(8, 48, 208, 384), "ui_panel", 8))
-	var t1 := UI.label("MACHINES", 2, UI.GOLD)
-	t1.position = Vector2(24, 60)
-	add_child(t1)
-	for i in 6:
-		var row := {}
-		var y := 88 + i * 34
-		row["dot"] = ColorRect.new()
-		row["dot"].position = Vector2(22, y + 4)
-		row["dot"].size = Vector2(8, 8)
-		add_child(row["dot"])
-		row["name"] = UI.label("", 1, UI.CREAM)
-		row["name"].position = Vector2(38, y)
-		add_child(row["name"])
-		row["last"] = UI.label("", 1, UI.DIM)
-		row["last"].position = Vector2(112, y)
-		add_child(row["last"])
-		row["bar"] = PxBar.new(170, "ui_bar_pink", 8)
-		row["bar"].position = Vector2(38, y + 15)
-		add_child(row["bar"])
-		mach_rows.append(row)
-	var t2 := UI.label("SALLE", 2, UI.GOLD)
-	t2.position = Vector2(24, 298)
-	add_child(t2)
-	stat_l = UI.label("", 1, UI.CREAM)
-	stat_l.position = Vector2(24, 322)
-	add_child(stat_l)
-	# --- panneau droit : journée
-	add_child(UI.panel(Rect2(744, 48, 208, 384), "ui_panel", 8))
+	# --- widget Objectifs flottant (haut droite), repliable
 	ob_box = Control.new()
 	add_child(ob_box)
-	var t4 := UI.label("OBJECTIFS", 2, UI.GOLD)
-	t4.position = Vector2(760, 60)
+	ob_panel = UI.panel(Rect2(752, 48, 200, 118), "ui_panel_slim", 8)
+	ob_panel.modulate = Color(1, 1, 1, 0.9)
+	ob_box.add_child(ob_panel)
+	var t4 := UI.label("OBJECTIFS", 1, UI.GOLD)
+	t4.position = Vector2(764, 57)
 	ob_box.add_child(t4)
+	ob_toggle = UI.small_button("-", "gold", Vector2(22, 18))
+	ob_toggle.position = Vector2(922, 52)
+	ob_toggle.pressed.connect(func(): ob_collapsed = not ob_collapsed)
+	ob_box.add_child(ob_toggle)
+	ob_body = Control.new()
+	ob_box.add_child(ob_body)
 	for i in 4:
 		var d := ColorRect.new()
 		d.size = Vector2(9, 9)
-		d.position = Vector2(760, 88 + i * 18)
+		d.position = Vector2(764, 78 + i * 18)
 		d.color = Color("3a2a34")
-		ob_box.add_child(d)
+		ob_body.add_child(d)
 		var l := UI.label("", 1, UI.CREAM)
-		l.position = Vector2(776, 87 + i * 18)
-		ob_box.add_child(l)
+		l.position = Vector2(780, 77 + i * 18)
+		ob_body.add_child(l)
 		ob_rows.append({"box": d, "l": l})
 	ob_hint = UI.label("Rappels : oui", 1, UI.CYAN)
-	ob_hint.position = Vector2(760, 166)
+	ob_hint.position = Vector2(764, 150)
 	ob_hint.mouse_filter = Control.MOUSE_FILTER_STOP
 	ob_hint.gui_input.connect(func(e):
 		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 			GameManager.settings["rappels"] = not GameManager.settings.get("rappels", true))
-	ob_box.add_child(ob_hint)
-	var t3 := UI.label("JOURNÉE", 2, UI.GOLD)
-	t3.position = Vector2(760, 196)
-	add_child(t3)
-	var jl := UI.label("", 1, UI.CREAM)
-	jl.name = "journee"
-	jl.position = Vector2(760, 220)
-	add_child(jl)
-	var t5 := UI.label("AVIS (50 derniers)", 1, UI.GOLD)
-	t5.position = Vector2(760, 338)
-	add_child(t5)
-	for i in 4:
-		var y := 354 + i * 18
-		var nl := UI.label(PrestigeManager.NOMS[i], 1, UI.CREAM)
-		nl.position = Vector2(760, y)
-		add_child(nl)
-		var pb := PxBar.new(76, "ui_bar_gold", 8)
-		pb.position = Vector2(836, y + 1)
-		add_child(pb)
-		crit_bars.append(pb)
-		var vl := UI.label("", 1, UI.DIM)
-		vl.position = Vector2(920, y)
-		crit_vals.append(vl)
-		add_child(vl)
-	# --- panneau Construction (remplace le panneau de droite)
+	ob_body.add_child(ob_hint)
+	# --- panneau Construction (flottant à droite)
 	build_panel = Control.new()
 	build_panel.visible = false
 	add_child(build_panel)
-	build_panel.add_child(UI.panel(Rect2(744, 48, 208, 384), "ui_panel", 8))
+	build_panel.add_child(UI.panel(Rect2(744, 48, 208, 330), "ui_panel", 8))
 	var bt := UI.label("CONSTRUIRE", 2, UI.GOLD)
 	bt.position = Vector2(760, 60)
 	build_panel.add_child(bt)
@@ -195,34 +185,57 @@ func setup(game) -> void:
 	bsell.pressed.connect(func(): g.builder.set_tool("sell"))
 	build_panel.add_child(bsell)
 	build_tip = UI.label("", 1, UI.CREAM)
-	build_tip.position = Vector2(760, by + 78)
+	build_tip.position = Vector2(760, by + 76)
 	build_panel.add_child(build_tip)
 	var bdone := UI.small_button("Terminer (Tab)", "gold", Vector2(176, 28))
-	bdone.position = Vector2(760, 394)
+	bdone.position = Vector2(760, 342)
 	bdone.pressed.connect(func(): g.builder.toggle())
 	build_panel.add_child(bdone)
-	# --- bas : journal + aide
-	add_child(UI.panel(Rect2(8, 438, 944, 94), "ui_panel", 8))
-	log_l = UI.label("", 1, UI.CREAM)
-	log_l.position = Vector2(24, 450)
-	add_child(log_l)
-	open_btn = UI.small_button("OUVRIR LES PORTES", "gold", Vector2(246, 26))
-	open_btn.position = Vector2(694, 446)
+	# --- fiche machine (clic sur une machine), à gauche
+	insp = Control.new()
+	insp.visible = false
+	add_child(insp)
+	insp.add_child(UI.panel(Rect2(8, 48, 176, 112), "ui_panel_slim", 8))
+	insp_l = UI.label("", 1, UI.CREAM)
+	insp_l.position = Vector2(20, 58)
+	insp.add_child(insp_l)
+	var ix := UI.small_button("X", "red", Vector2(22, 18))
+	ix.position = Vector2(156, 52)
+	ix.pressed.connect(func(): sel_machine = null)
+	insp.add_child(ix)
+	# --- notifications discrètes (bas gauche), 3 max, 5 s
+	toast_box = VBoxContainer.new()
+	toast_box.position = Vector2(8, 300)
+	toast_box.size = Vector2(184, 188)
+	toast_box.alignment = BoxContainer.ALIGNMENT_END
+	toast_box.add_theme_constant_override("separation", 4)
+	toast_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(toast_box)
+	toast_seen = g.log_total
+	# --- dock d'actions (bas, centré, flottant)
+	var dw := 650
+	var dx := (960 - dw) / 2
+	add_child(UI.panel(Rect2(dx, 494, dw, 40), "ui_panel_slim", 8))
+	var tools := [["Équipe", "F2", 74], ["Finances", "F3", 86], ["Bâtir", "Tab", 74], ["Roue", "", 50], ["Aide", "F1", 62], ["Journal", "", 62]]
+	var tx := dx + 12
+	for tl in tools:
+		var nm: String = tl[0]
+		var lab: String = nm if tl[1] == "" else "%s %s" % [nm, tl[1]]
+		var tb := UI.small_button(lab, "gold", Vector2(tl[2], 26))
+		tb.position = Vector2(tx, 501)
+		tb.pressed.connect(func(): tool_pressed(nm))
+		if nm == "Roue":
+			tb.disabled = true
+			tb.tooltip_text = "La roue de la fortune arrive avec le palier 2."
+		add_child(tb)
+		tx += tl[2] + 4
+	open_btn = UI.small_button("OUVRIR LES PORTES", "gold", Vector2(184, 28))
+	open_btn.position = Vector2(dx + dw - 196, 500)
 	open_btn.pressed.connect(func(): g.open_doors())
 	add_child(open_btn)
 	phase_l = UI.label("", 1, UI.DIM)
-	phase_l.position = Vector2(700, 453)
+	phase_l.position = Vector2(dx + dw - 150, 509)
 	add_child(phase_l)
-	var tools := [["Équipe", "F2"], ["Finances", "F3"], ["Bâtir", "Tab"], ["Aide", "F1"]]
-	for i in 4:
-		var tb := UI.small_button(tools[i][0], "gold", Vector2(58, 26))
-		tb.position = Vector2(694 + i * 63, 480)
-		var nm: String = tools[i][0]
-		tb.pressed.connect(func(): tool_pressed(nm))
-		add_child(tb)
-	var hint2 := UI.label("F2 Équipe   F3 Finances   Tab Bâtir   F1 Aide", 1, UI.DIM)
-	hint2.position = Vector2(694, 512)
-	add_child(hint2)
 	# --- invite d'action
 	prompt_bg = UI.panel(Rect2(0, 0, 200, 22), "ui_panel_slim", 6)
 	prompt_bg.visible = false
@@ -250,41 +263,23 @@ func _process(delta: float) -> void:
 	rating_l.text = "%.1f  Note" % avg
 	month_l.text = "%s · semaine %d" % [TimeManager.month_name(), TimeManager.week() % 4 + 1] if false else "%s · an %d" % [TimeManager.month_name(), TimeManager.year()]
 	var fonds: float = 1500.0
-	fonds_l.text = "Fonds de roulement : %s" % Data.money(fonds)
-	fonds_l.add_theme_color_override("font_color", UI.RED if g.money < fonds else UI.DIM)
+	fonds_l.text = Data.money(fonds)
+	var ratio := clampf(g.money / (fonds * 3.0), 0.0, 1.0)
+	gauge_fill.size.x = maxf(1.0, 118.0 * ratio)
+	gauge_fill.color = UI.GREEN if g.money >= fonds else (UI.RED if g.money < fonds * 0.5 else Color("f0a040"))
 	prestige_l.text = "Prestige : %d pts" % int(PrestigeManager.points)
-	var cr: Array = PrestigeManager.criteria()
-	for i in 4:
-		crit_bars[i].set_value(cr[i] / 5.0)
-		crit_vals[i].text = "%.1f" % cr[i]
 	for i in 4:
 		speed_btns[i].disabled = false
 		speed_btns[i].modulate = Color(1, 1, 1) if [0, 1, 2, 4][i] == g.speed else Color(0.72, 0.66, 0.6)
-	_update_machines()
-	var inroom: int = g.clients.size()
-	var playing := 0
-	for c in g.clients:
-		if c.state == Client.S.PLAY:
-			playing += 1
-	stat_l.text = "Au jeu : %d\nEn attente : %d\nDans la salle : %d\nFlaques : %d\n\nArrivés : %d\nServis : %d\nPerdus : %d" % [
-		playing, g.queue.size() + g.lobby.size(), inroom, g.puddles.size(),
-		g.st["arrivees"], g.st["servis"],
-		g.st["perdus_trop_cher"] + g.st["perdus_file"] + g.st["perdus_plein"] + g.st["perdus_vidage"]]
-	var gains: float = g.st["mises"] - g.st["gains"]
-	get_node("journee").text = "Recettes : %s\nPannes : %d\nIncidents : %d\n\nCharges / jour :\n  %s\n\n« Trop cher » : %d\nFile trop longue : %d" % [
-		Data.money(gains), g.st["pannes"], g.st["incidents"],
-		Data.money((Data.g("charges.loyer_mois") + g.n_owned() * Data.g("machines.electricite_mois")) / Data.g("charges.jours_par_mois")),
-		g.st["perdus_trop_cher"], g.st["perdus_file"]]
-	var lines := ""
-	var n: int = g.log_lines.size()
-	for i in range(maxi(0, n - 5), n):
-		var e: Dictionary = g.log_lines[i]
-		lines += "%s  %s\n" % [e["t"], e["txt"]]
-	log_l.text = lines
+	_update_toasts(delta)
+	_update_inspector()
 	var prep: bool = g.phase == "prep"
 	open_btn.visible = prep
+	if prep:
+		open_btn.modulate = Color(1, 1, 1).lerp(Color(1.25, 1.2, 0.9), 0.5 + 0.5 * sin(Time.get_ticks_msec() / 260.0))
 	phase_l.visible = not prep
-	phase_l.text = "Salle ouverte" if g.phase == "play" else ("Fermeture en cours" if g.phase == "closing" else "")
+	phase_l.text = "OUVERT" if g.phase == "play" else ("FERMETURE" if g.phase == "closing" else "")
+	phase_l.add_theme_color_override("font_color", UI.GREEN if g.phase == "play" else Color("f0a040"))
 	if build_panel.visible:
 		var bd: Builder = g.builder
 		var tips := {"move": "Clic : saisir un objet,\nclic : le poser (gratuit).\nClic droit / Échap : annuler.", "sell": "Clic sur un objet :\nrevente à 50 %.", "place": "Clic : poser.\nVert = valide, rouge =\nbloque le passage ou\noccupé."}
@@ -296,9 +291,12 @@ func _process(delta: float) -> void:
 
 func _update_ob(delta: float) -> void:
 	var ob: Onboarding = g.ob
-	ob_box.visible = ob.active
+	ob_box.visible = ob.active and not build_panel.visible
 	if not ob.active:
 		return
+	ob_body.visible = not ob_collapsed
+	ob_panel.size.y = 28.0 if ob_collapsed else 118.0
+	ob_toggle.text = "+" if ob_collapsed else "-"
 	for i in 4:
 		var d: bool = ob.done(i)
 		ob_rows[i]["box"].color = UI.GREEN if d else Color("3a2a34")
@@ -313,44 +311,66 @@ func _update_ob(delta: float) -> void:
 		if ob.done_t > 8.0:
 			ob.active = false
 
-func _update_machines() -> void:
-	for i in 6:
-		var m: Machine = g.machines[i]
-		var row: Dictionary = mach_rows[i]
-		if not m.owned:
-			row["last"].text = ""
-			row["name"].text = "n°%d  — en réserve" % (i + 1)
-			row["dot"].color = Color("4a3a44")
-			row["bar"].visible = false
+func _update_toasts(delta: float) -> void:
+	while toast_seen < g.log_total:
+		var idx: int = g.log_lines.size() - (g.log_total - toast_seen)
+		toast_seen += 1
+		if idx < 0:
 			continue
-		row["bar"].visible = true
-		var txt := "n°%d  " % (i + 1)
-		var col := UI.GREEN
-		if m.state == "broken":
-			txt += "EN PANNE"
-			col = UI.RED
-			row["bar"].set_value(0.0)
-		elif m.occupant != null:
-			txt += "en jeu"
-			col = UI.PINK
-			row["bar"].set_value(m.occupant.budget / maxf(1.0, m.occupant.budget0 * 1.8))
-		else:
-			txt += "libre"
-			col = UI.CYAN
-			row["bar"].set_value(0.0)
-		row["name"].text = txt
-		row["dot"].color = col
-		var lt := ""
-		var lc: Color = UI.DIM
-		if m.occupant != null and m.state != "broken":
-			lt = "mise %d €" % int(m.occupant.pend_mise)
-			if not m.history.is_empty():
-				var h: Dictionary = m.history[m.history.size() - 1]
-				var d: float = h["gain"] - h["mise"]
-				lt += "  " + ("+%d" % int(d) if d > 0 else ("%d" % int(d) if d < 0 else "±0"))
-				lc = UI.GREEN if d > 0 else (UI.RED if d < 0 else UI.DIM)
-		row["last"].text = lt
-		row["last"].add_theme_color_override("font_color", lc)
+		var e: Dictionary = g.log_lines[idx]
+		var pc := PanelContainer.new()
+		pc.add_theme_stylebox_override("panel", UI.panel_box("ui_panel_slim", 5))
+		pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var l := UI.label(e["txt"], 1, e["col"])
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 150
+		pc.add_child(l)
+		toast_box.add_child(pc)
+		toasts.append({"n": pc, "t": 5.0})
+		while toasts.size() > 3:
+			var old = toasts.pop_front()
+			old["n"].queue_free()
+	for tt in toasts.duplicate():
+		tt["t"] -= delta
+		tt["n"].modulate.a = clampf(tt["t"] / 0.8, 0.0, 1.0) * 0.95
+		if tt["t"] <= 0.0:
+			tt["n"].queue_free()
+			toasts.erase(tt)
+
+func _update_inspector() -> void:
+	var m = sel_machine
+	var ok: bool = m != null and is_instance_valid(m) and m.owned and not bilan_open and not g.minigame_open
+	insp.visible = ok
+	if not ok:
+		return
+	var st := "libre"
+	if m.state == "broken":
+		st = "EN PANNE"
+	elif m.occupant != null:
+		st = "en jeu"
+	var txt := "MACHINE n°%d\nRouillée 777\n\nÉtat : %s\nMise min : %d €\nRTP : %d %%\n" % [m.idx + 1, st, int(Data.g("machines.mise_min")), int(round(Data.g("machines.rtp") * 100.0))]
+	if m.occupant != null:
+		txt += "Mise : %d €" % int(m.occupant.pend_mise)
+	if not m.history.is_empty():
+		var h: Dictionary = m.history[m.history.size() - 1]
+		var d: float = h["gain"] - h["mise"]
+		txt += "\nDernier tour : %s%d €" % ["+" if d > 0 else "", int(d)]
+	insp_l.text = txt
+
+func _unhandled_machine_click(e: InputEvent) -> void:
+	if not (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT):
+		return
+	if g.builder != null and g.builder.active:
+		return
+	var mp: Vector2 = get_viewport().get_mouse_position()
+	if mp.y < 44 or mp.y > 492 or (insp.visible and Rect2(8, 48, 176, 112).has_point(mp)):
+		return
+	var w: Vector2 = g.screen_to_world(mp)
+	for m in g.machines:
+		if m.owned and Rect2(m.position + Vector2(-16, -40), Vector2(32, 44)).has_point(w):
+			sel_machine = m
+			return
+	sel_machine = null
 
 func _update_prompt() -> void:
 	var o: Dictionary = g.work_target
@@ -364,7 +384,7 @@ func _update_prompt() -> void:
 	prompt_l.text = txt
 	var w := 8 + txt.length() * 7
 	var p: Vector2 = g.world_to_screen(g.player.position) + Vector2(-w / 2.0, -52 * g.cam.zoom.x)
-	p.x = clampf(p.x, 232, 728 - w)
+	p.x = clampf(p.x, 8, 952 - w)
 	prompt_bg.size = Vector2(w + 8, 22)
 	prompt_bg.position = p - Vector2(4, 5)
 	prompt_l.position = p + Vector2(4, 0)
@@ -380,7 +400,7 @@ func _hovered_client():
 	if force_client != null and is_instance_valid(force_client):
 		return force_client
 	var mp := get_viewport().get_mouse_position()
-	if mp.x < 224 or mp.x > 736 or mp.y < 48 or mp.y > 432:
+	if mp.y < 44 or mp.y > 492:
 		return null
 	var w: Vector2 = g.screen_to_world(mp)
 	var best = null
@@ -432,7 +452,7 @@ func _update_card() -> void:
 	var mp := get_viewport().get_mouse_position()
 	if force_client != null:
 		mp = g.world_to_screen(c.position)
-	card.position = Vector2(clampf(mp.x + 16, 232, 728 - 176), clampf(mp.y + 12, 52, 428 - 128))
+	card.position = Vector2(clampf(mp.x + 16, 8, 952 - 176), clampf(mp.y + 12, 48, 490 - 128))
 
 func set_build_mode(on: bool) -> void:
 	if build_btns.has("atm"):
@@ -451,6 +471,7 @@ func tool_pressed(nm: String) -> void:
 		"Aide": modals.open_help()
 		"Finances": modals.open_finances()
 		"Bâtir": g.builder.toggle()
+		"Journal": modals.open_log()
 
 # ------------------------------------------------------------------ mini-jeux
 func open_repair(m) -> void:
@@ -575,6 +596,8 @@ func _next() -> void:
 	g.next_day()
 
 func _input(e: InputEvent) -> void:
+	if not bilan_open and not g.minigame_open:
+		_unhandled_machine_click(e)
 	if e is InputEventKey and e.pressed and not e.echo and not g.minigame_open and not bilan_open:
 		match e.physical_keycode:
 			KEY_F1: modals.open_help()

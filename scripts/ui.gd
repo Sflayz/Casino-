@@ -154,6 +154,15 @@ func _sbt(name: String, m: int, top_pad: int = 4, bot_pad: int = 4) -> StyleBoxT
 
 func _build_theme() -> void:
 	theme = Theme.new()
+	for sb in ["VScrollBar", "HScrollBar"]:
+		theme.set_stylebox("scroll", sb, _flat(Color("1c1222"), Color("4a3a44"), 1, 3, 3))
+		theme.set_stylebox("grabber", sb, _flat(Color("a8802c"), Color(0, 0, 0, 0), 0, 3, 3))
+		theme.set_stylebox("grabber_highlight", sb, _flat(GOLD, Color(0, 0, 0, 0), 0, 3, 3))
+		theme.set_stylebox("grabber_pressed", sb, _flat(GOLD_L, Color(0, 0, 0, 0), 0, 3, 3))
+	theme.set_stylebox("panel", "TooltipPanel", _flat(Color("160e1a"), GOLD, 1, 6, 4))
+	theme.set_font("font", "TooltipLabel", fonts[0])
+	theme.set_font_size("font_size", "TooltipLabel", 11)
+	theme.set_color("font_color", "TooltipLabel", CREAM)
 	theme.default_font = fonts[1]
 	theme.default_font_size = 22
 	theme.set_color("font_color", "Label", CREAM)
@@ -178,6 +187,26 @@ func _build_theme() -> void:
 		theme.set_color("font_disabled_color", t, Color("5a4a50"))
 		theme.set_color("font_hover_pressed_color", t, c)
 		theme.set_color("icon_normal_color", t, Color.WHITE)
+
+func _flat(bg: Color, border: Color = Color(0, 0, 0, 0), bw: int = 0, mx: int = 3, my: int = 3) -> StyleBoxFlat:
+	var f := StyleBoxFlat.new()
+	f.bg_color = bg
+	f.border_color = border
+	f.set_border_width_all(bw)
+	f.content_margin_left = mx
+	f.content_margin_right = mx
+	f.content_margin_top = my
+	f.content_margin_bottom = my
+	return f
+
+# Panneau-conteneur texturé (modales) : marges de contenu confortables, motif en tuiles.
+func panel_box(kind: String = "ui_panel", pad: int = 16) -> StyleBoxTexture:
+	var s := _sbt(kind, 8, pad, pad)
+	s.content_margin_left = pad + 2
+	s.content_margin_right = pad + 2
+	s.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
+	s.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
+	return s
 
 func label(text: String, size: int = 2, color: Color = CREAM) -> Label:
 	var l := Label.new()

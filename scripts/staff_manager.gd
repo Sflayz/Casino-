@@ -10,7 +10,7 @@ const NIV_VIT := [1.0, 1.2, 1.4]
 const TRAITS := {
 	"rapide": {"nom": "Rapide", "desc": "+15 % de vitesse", "vit": 1.15},
 	"souriant": {"nom": "Souriant", "desc": "-10 % de frustration clients", "frust": 0.9},
-	"oeil": {"nom": "Œil de lynx", "desc": "+20 % de détection des tricheurs"},
+	"oeil": {"nom": "Oeil de lynx", "desc": "+20 % de détection des tricheurs"},
 	"lent": {"nom": "Lent", "desc": "-15 % de vitesse", "vit": 0.85},
 	"fatigable": {"nom": "Fatigable", "desc": "s'épuise 40 % plus vite", "fatigue": 1.4},
 }

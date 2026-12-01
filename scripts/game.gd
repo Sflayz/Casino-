@@ -1,6 +1,7 @@
 class_name Game extends Node2D
 signal back_to_menu
-const ROOM := Vector2(224, 48)
+const ROOM := Vector2(0, 44)
+const FIT := 1.125
 const DOOR := Vector2i(7, 11)
 const COUNTER := Vector2i(11, 9)
 const SLOTS := [3, 5, 7, 9, 11, 13]
@@ -34,7 +35,7 @@ var reviews: Array:
 var world: Node2D
 var vp: SubViewport
 var cam: Camera2D
-const VIEW := Vector2(512, 384)
+const VIEW := Vector2(960, 452)
 var machines: Array = []
 var clients: Array = []
 var queue: Array = []
@@ -543,7 +544,7 @@ func _process(delta: float) -> void:
 		hint.visible = ht != null
 		if ht != null:
 			hint.position = ht
-	cam.position = player.position
+	cam.position = player.position if cam.zoom.x > FIT + 0.01 else Vector2(256, 192)
 	if shake > 0.0:
 		shake = maxf(0.0, shake - delta * 14.0)
 		cam.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
@@ -1138,7 +1139,10 @@ func restart() -> void:
 	back_to_menu.emit()
 
 # ------------------------------------------------------------------ messages
+var log_total := 0
+
 func msg(text: String, col: Color = UI.CREAM) -> void:
+	log_total += 1
 	log_lines.append({"t": clock_text(), "txt": text, "col": col})
 	if log_lines.size() > 40:
 		log_lines.pop_front()
@@ -1248,9 +1252,16 @@ func _build_viewport() -> void:
 	cam.position_smoothing_enabled = false
 	world.add_child(cam)
 	cam.make_current()
+	set_zoom(FIT)
 
-func set_zoom(z: int) -> void:
+# FIT : la salle entière centrée (limites levées) ; 2 : suit le joueur, limites de la salle.
+func set_zoom(z: float) -> void:
 	cam.zoom = Vector2(z, z)
+	var far: int = 10000 if z <= FIT + 0.01 else 0
+	cam.limit_left = -far
+	cam.limit_top = -far
+	cam.limit_right = 512 + far
+	cam.limit_bottom = 384 + far
 
 func world_to_screen(p: Vector2) -> Vector2:
 	return (p - cam.get_screen_center_position()) * cam.zoom.x + VIEW / 2.0 + ROOM
@@ -1265,4 +1276,4 @@ func _input(e: InputEvent) -> void:
 		if e.button_index == MOUSE_BUTTON_WHEEL_UP:
 			set_zoom(2)
 		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			set_zoom(1)
+			set_zoom(FIT)

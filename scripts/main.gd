@@ -160,6 +160,8 @@ func _shot(args: PackedStringArray) -> void:
 			g.step(0.1)
 		g._spawn_puddle()
 		g._spawn_puddle()
+		if args.has("--sel"):
+			g.hud.sel_machine = g.machines[1]
 		if args.has("--atm"):
 			GameManager.tier = 1
 			var atm_n := g.put_atm(Vector2i(10, 4))
@@ -172,6 +174,14 @@ func _shot(args: PackedStringArray) -> void:
 				var kind := a.substr(8)
 				if kind == "finances":
 					g.hud.modals.open_finances()
+				elif kind == "staff":
+					g.hud.modals.open_staff()
+				elif kind == "log":
+					g.hud.modals.open_log()
+				elif kind == "help":
+					g.hud.modals.open_help()
+				elif kind == "menu":
+					g.hud.modals.open_menu()
 				elif kind == "repair":
 					g.machines[2].set_state("broken")
 					g.hud.open_repair(g.machines[2])

@@ -158,6 +158,11 @@ func _shot(args: PackedStringArray) -> void:
 						g.hud.modals.open_cash(c0)
 					else:
 						g.hud.modals.open_calm(c0)
+		if args.has("--build"):
+			g.builder.toggle()
+			g.builder.set_tool("place", "pause")
+			g.put_pause(Vector2i(2, 5))
+			g.builder.tile = Vector2i(9, 6)
 		if scene == "game":
 			for c in g.clients:
 				if c.state == Client.S.PLAY:
@@ -250,13 +255,29 @@ func _test() -> void:
 	print("TEST geste commercial: frust=", cl.frust, " budget+", cl.budget - b0, " promo=", cl.promo)
 	g.dialogue_calm(cl)
 	print("TEST dialogue: frust=", cl.frust)
-	# 4) achat
-	g.player.position = Vector2(9 * 32 + 16, 3 * 32 + 16)
-	g._actions(0.1)
-	Input.action_press("interact")
-	g._actions(0.1)
-	Input.action_release("interact")
-	print("TEST achat machine 4: ", g.machines[3].owned, " caisse=", g.money)
+	# 4) construction
+	g.phase = "prep"
+	g.money = 5000.0
+	var bd: Builder = g.builder
+	print("TEST build valide (5,5): ", bd.can_place("machine", Vector2i(5, 5)), " (attendu true)")
+	print("TEST build sur comptoir: ", bd.can_place("machine", Vector2i(11, 9)), " (attendu false)")
+	bd.tool = "place"
+	bd.item = "machine"
+	bd.tile = Vector2i(5, 5)
+	bd.valid = true
+	bd._place_new()
+	var placed: Machine = g.machine_at(Vector2i(5, 5))
+	print("TEST build posée: ", placed != null, " caisse=", g.money, " (attendu 4650)")
+	bd.tool = "sell"
+	bd.tile = Vector2i(5, 5)
+	bd._sell_at()
+	print("TEST revente: ", g.machine_at(Vector2i(5, 5)) == null, " caisse=", g.money, " (attendu 4825)")
+	bd.tool = "place"
+	bd.item = "pause"
+	bd.tile = Vector2i(2, 5)
+	bd.valid = bd.can_place("pause", bd.tile)
+	bd._place_new()
+	print("TEST salle de pause: ", not g.pause_room.is_empty(), " caisse=", g.money, " (attendu 3625)")
 	get_tree().quit()
 
 func _test_staff() -> void:

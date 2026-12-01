@@ -19,6 +19,9 @@ var sun_icon: TextureRect
 var bilan_ui: Control
 var money_shown := 5000.0
 var modals: Modals
+var build_panel: Control
+var build_tip: Label
+var build_btns: Dictionary = {}
 var month_l: Label
 var fonds_l: Label
 var prestige_l: Label
@@ -165,6 +168,39 @@ func setup(game) -> void:
 		vl.position = Vector2(920, y)
 		crit_vals.append(vl)
 		add_child(vl)
+	# --- panneau Construction (remplace le panneau de droite)
+	build_panel = Control.new()
+	build_panel.visible = false
+	add_child(build_panel)
+	build_panel.add_child(UI.panel(Rect2(744, 48, 208, 384), "ui_panel", 8))
+	var bt := UI.label("CONSTRUIRE", 2, UI.GOLD)
+	bt.position = Vector2(760, 60)
+	build_panel.add_child(bt)
+	var entries := [["machine", "Machine Rouillée", "350 €"], ["pause", "Salle de Pause", "1 200 €"]]
+	var by := 92
+	for en in entries:
+		var b := UI.small_button("%s  %s" % [en[1], en[2]], "gold", Vector2(176, 28))
+		b.position = Vector2(760, by)
+		var key: String = en[0]
+		b.pressed.connect(func(): g.builder.set_tool("place", key))
+		build_panel.add_child(b)
+		build_btns[key] = b
+		by += 34
+	var bmove := UI.small_button("Déplacer (gratuit)", "gold", Vector2(176, 26))
+	bmove.position = Vector2(760, by + 6)
+	bmove.pressed.connect(func(): g.builder.set_tool("move"))
+	build_panel.add_child(bmove)
+	var bsell := UI.small_button("Revendre (50 %)", "red", Vector2(176, 26))
+	bsell.position = Vector2(760, by + 38)
+	bsell.pressed.connect(func(): g.builder.set_tool("sell"))
+	build_panel.add_child(bsell)
+	build_tip = UI.label("", 1, UI.CREAM)
+	build_tip.position = Vector2(760, by + 78)
+	build_panel.add_child(build_tip)
+	var bdone := UI.small_button("Terminer (Tab)", "gold", Vector2(176, 28))
+	bdone.position = Vector2(760, 394)
+	bdone.pressed.connect(func(): g.builder.toggle())
+	build_panel.add_child(bdone)
 	# --- bas : journal + aide
 	add_child(UI.panel(Rect2(8, 438, 944, 94), "ui_panel", 8))
 	log_l = UI.label("", 1, UI.CREAM)
@@ -249,6 +285,11 @@ func _process(delta: float) -> void:
 	open_btn.visible = prep
 	phase_l.visible = not prep
 	phase_l.text = "Salle ouverte" if g.phase == "play" else ("Fermeture en cours" if g.phase == "closing" else "")
+	if build_panel.visible:
+		var bd: Builder = g.builder
+		var tips := {"move": "Clic : saisir un objet,\nclic : le poser (gratuit).\nClic droit / Échap : annuler.", "sell": "Clic sur un objet :\nrevente à 50 %.", "place": "Clic : poser.\nVert = valide, rouge =\nbloque le passage ou\noccupé."}
+		build_tip.text = tips[bd.tool]
+		g.speed = 0
 	_update_ob(delta)
 	_update_prompt()
 	_update_card()
@@ -278,7 +319,7 @@ func _update_machines() -> void:
 		var row: Dictionary = mach_rows[i]
 		if not m.owned:
 			row["last"].text = ""
-			row["name"].text = "n°%d  — emplacement libre" % (i + 1)
+			row["name"].text = "n°%d  — en réserve" % (i + 1)
 			row["dot"].color = Color("4a3a44")
 			row["bar"].visible = false
 			continue
@@ -393,6 +434,11 @@ func _update_card() -> void:
 		mp = g.world_to_screen(c.position)
 	card.position = Vector2(clampf(mp.x + 16, 232, 728 - 176), clampf(mp.y + 12, 52, 428 - 128))
 
+func set_build_mode(on: bool) -> void:
+	build_panel.visible = on
+	for n in get_children():
+		pass
+
 func tool_pressed(nm: String) -> void:
 	if bilan_open:
 		return
@@ -400,7 +446,7 @@ func tool_pressed(nm: String) -> void:
 		"Équipe": modals.open_staff()
 		"Aide": modals.open_help()
 		"Finances": g.msg("Finances : arrive à l'étape M1.7.", UI.DIM)
-		"Bâtir": g.msg("Construction : arrive à l'étape M1.6.", UI.DIM)
+		"Bâtir": g.builder.toggle()
 
 # ------------------------------------------------------------------ mini-jeux
 func open_repair(m) -> void:

@@ -65,7 +65,7 @@ func _free_task() -> void:
 
 func tick(dm: float) -> void:
 	# énergie
-	if state != "leaving":
+	if state != "leaving" and state != "rest":
 		var drain := 100.0 / 660.0 * dm
 		if e["niveau"] == 3:
 			drain *= 0.8
@@ -80,6 +80,16 @@ func tick(dm: float) -> void:
 				g.staff_gone(self)
 		"idle":
 			_idle(dm)
+		"to_rest":
+			if _step(dm):
+				state = "rest"
+				task_t = 0.0
+		"rest":
+			task_t += dm
+			e["energie"] = minf(100.0, e["energie"] + 40.0 * dm / 20.0)
+			if task_t >= 20.0:
+				state = "idle"
+				_go(POSTS[e["role"]])
 		"to_task":
 			if task == null or (task is Dictionary and not g.puddles.has(task)) or (not (task is Dictionary) and is_instance_valid(task) and task.state != "broken"):
 				_free_task()
@@ -92,6 +102,10 @@ func tick(dm: float) -> void:
 			_work(dm)
 
 func _idle(dm: float) -> void:
+	if e["energie"] < 30.0 and not g.pause_room.is_empty():
+		state = "to_rest"
+		path = g.find_path(g.tile_of(position), g.tile_of(g.pause_spot()))
+		return
 	if not path.is_empty():
 		_step(dm)
 	match e["role"]:

@@ -56,8 +56,8 @@ func setup(game, i: int, t: Vector2i, is_owned: bool) -> void:
 func refresh() -> void:
 	spr.visible = owned
 	reels.visible = owned
-	spot.visible = not owned
-	price.visible = not owned
+	spot.visible = false
+	price.visible = false
 	light.visible = owned
 
 func set_state(s: String) -> void:
@@ -122,7 +122,6 @@ func win_flash(big: bool) -> void:
 
 func _process(delta: float) -> void:
 	if not owned:
-		spot.modulate.a = 0.55 + 0.35 * sin(Time.get_ticks_msec() / 280.0)
 		return
 	anim += delta
 	var f := 0

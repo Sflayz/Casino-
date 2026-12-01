@@ -1,0 +1,263 @@
+class_name Builder extends Node2D
+# Mode Construction (Tab) : poser, déplacer (gratuit), revendre (50 %) sur une grille de 32×32.
+var g
+var active := false
+var tool := "move"          # move | sell | place
+var item := ""              # machine | pause
+var carried = null          # {"kind","ref","from"}
+var tile := Vector2i(-1, -1)
+var valid := false
+var ghost: Sprite2D
+var ghost_pause: Sprite2D
+const ITEMS := {
+	"machine": {"nom": "Machine Rouillée 777", "prix": 350.0},
+	"pause": {"nom": "Salle de Pause", "prix": 1200.0},
+}
+const RESELL := 0.5
+
+func setup(game) -> void:
+	g = game
+	z_index = 190
+	g.world.add_child(self)
+	ghost = Sprite2D.new()
+	ghost.texture = UI.tex("machine_777")
+	ghost.hframes = 7
+	ghost.centered = false
+	ghost.offset = Vector2(-16, -37)
+	ghost.visible = false
+	add_child(ghost)
+	ghost_pause = Sprite2D.new()
+	ghost_pause.texture = UI.tex("pause_room")
+	ghost_pause.centered = false
+	ghost_pause.visible = false
+	add_child(ghost_pause)
+	visible = false
+
+func toggle() -> void:
+	if not active:
+		if g.phase != "prep":
+			g.msg("Construction possible seulement avant l'ouverture.", UI.DIM)
+			UI.sfx("error")
+			return
+		if g.minigame_open or g.hud.bilan_open:
+			return
+	active = not active
+	visible = active
+	_cancel_carry()
+	tool = "move"
+	item = ""
+	UI.sfx("click")
+	g.hud.set_build_mode(active)
+
+func set_tool(t: String, it := "") -> void:
+	_cancel_carry()
+	tool = t
+	item = it
+	UI.sfx("click")
+
+func _cancel_carry() -> void:
+	if carried != null:
+		if carried["kind"] == "machine":
+			g.put_machine(carried["ref"], carried["from"])
+		else:
+			g.put_pause(carried["from"])
+		carried = null
+	ghost.visible = false
+	ghost_pause.visible = false
+
+func _process(_d: float) -> void:
+	if not active:
+		return
+	queue_redraw()
+	var mp := get_viewport().get_mouse_position()
+	if mp.x < 224 or mp.x > 736 or mp.y < 48 or mp.y > 432:
+		ghost.visible = false
+		ghost_pause.visible = false
+		tile = Vector2i(-1, -1)
+		return
+	tile = g.tile_of(g.screen_to_world(mp))
+	var kind := ""
+	if tool == "place":
+		kind = item
+	elif carried != null:
+		kind = carried["kind"]
+	ghost.visible = kind == "machine"
+	ghost_pause.visible = kind == "pause"
+	if kind == "":
+		return
+	valid = can_place(kind, tile)
+	var col := Color(0.55, 1.0, 0.6, 0.7) if valid else Color(1.0, 0.4, 0.4, 0.7)
+	if kind == "machine":
+		ghost.position = Vector2(tile.x * 32 + 16, tile.y * 32 + 29)
+		ghost.modulate = col
+	else:
+		ghost_pause.position = Vector2(tile.x * 32, tile.y * 32)
+		ghost_pause.modulate = col
+
+func _draw() -> void:
+	for y in range(2, 11):
+		for x in range(1, 15):
+			draw_rect(Rect2(x * 32, y * 32, 32, 32), Color(1, 1, 1, 0.16), false, 1.0)
+	if tile.x >= 0:
+		draw_rect(Rect2(tile.x * 32, tile.y * 32, 32, 32), Color(1, 0.9, 0.5, 0.35) if tool != "sell" else Color(1, 0.3, 0.3, 0.35), false, 2.0)
+		var kind: String = item if tool == "place" else (carried["kind"] if carried != null else "")
+		if kind == "machine":
+			draw_rect(Rect2(tile.x * 32 + 4, (tile.y + 1) * 32 + 4, 24, 24), Color(0.5, 0.9, 1.0, 0.18))
+
+# ---- règles de placement
+func cells_of(kind: String, t: Vector2i) -> Array:
+	if kind == "pause":
+		return [t, t + Vector2i(1, 0), t + Vector2i(0, 1), t + Vector2i(1, 1)]
+	return [t]
+
+func can_place(kind: String, t: Vector2i) -> bool:
+	var own_cells := []
+	if carried != null:
+		own_cells = cells_of(carried["kind"], carried["from"])
+	var extra := cells_of(kind, t)
+	for c in extra:
+		if c.x < 1 or c.x > 14 or c.y < 2 or c.y > 10:
+			return false
+		if g.solid.has(c) and not own_cells.has(c):
+			return false
+		if kind == "machine" and g.pause_cells.has(c):
+			return false
+		if kind == "pause" and g.machine_at(c) != null:
+			return false
+	if kind == "machine":
+		var f := Vector2i(t.x, t.y + 1)
+		if f.y > 10 or (g.solid.has(f) and not own_cells.has(f)) or g.pause_cells.has(f):
+			return false
+		extra = [t]
+	else:
+		# la salle de pause n'est pas solide mais ne doit pas couvrir l'entrée ni la file
+		for c in extra:
+			if c == Vector2i(7, 10) or c.x == 12 and c.y >= 4:
+				return false
+		return true
+	return g.path_ok(extra, own_cells)
+
+func _unhandled_input(e: InputEvent) -> void:
+	if not active:
+		return
+	if e is InputEventKey and e.pressed and not e.echo:
+		if e.physical_keycode == KEY_ESCAPE:
+			if carried != null or tool != "move":
+				_cancel_carry()
+				tool = "move"
+				item = ""
+			else:
+				toggle()
+			get_viewport().set_input_as_handled()
+		elif e.physical_keycode == KEY_R:
+			g.msg("Rotation : sans effet sur ces objets (utile pour les tables, M2).", UI.DIM)
+		return
+	if not (e is InputEventMouseButton and e.pressed):
+		return
+	var mp := get_viewport().get_mouse_position()
+	if mp.x < 224 or mp.x > 736 or mp.y < 48 or mp.y > 432:
+		return
+	if e.button_index == MOUSE_BUTTON_RIGHT:
+		_cancel_carry()
+		tool = "move"
+		item = ""
+		return
+	if e.button_index != MOUSE_BUTTON_LEFT:
+		return
+	get_viewport().set_input_as_handled()
+	_click()
+
+func _click() -> void:
+	if tool == "place":
+		_place_new()
+	elif tool == "sell":
+		_sell_at()
+	else:
+		if carried != null:
+			_drop()
+		else:
+			_pick()
+
+func _place_new() -> void:
+	if not valid:
+		UI.sfx("error")
+		return
+	var price: float = ITEMS[item]["prix"]
+	if g.money < price:
+		UI.sfx("error")
+		g.msg("Pas assez de trésorerie (%s)." % Data.money(price), UI.RED)
+		return
+	if item == "machine":
+		var m = g.free_machine()
+		if m == null:
+			g.msg("Plus de machine en réserve (6 max au Taudis).", UI.DIM)
+			UI.sfx("error")
+			return
+		g.money -= price
+		g.put_machine(m, tile)
+		m.owned = true
+		m.set_state("idle")
+		m.refresh()
+		g.ob.amelioration = true
+		g.msg("Machine installée (-%d €)." % int(price), UI.GOLD_L)
+	else:
+		if not g.pause_room.is_empty():
+			g.msg("Une seule Salle de Pause.", UI.DIM)
+			UI.sfx("error")
+			return
+		g.money -= price
+		g.put_pause(tile)
+		g.ob.amelioration = true
+		g.msg("Salle de Pause aménagée (-%d €). L'équipe récupère de l'énergie (+40 % en 20 min)." % int(price), UI.GOLD_L)
+	UI.sfx("buy")
+	g.fx("dust", Vector2(tile.x * 32 + 16, tile.y * 32 + 24), 10)
+	set_tool("move")
+
+func _pick() -> void:
+	var m = g.machine_at(tile)
+	if m != null:
+		carried = {"kind": "machine", "ref": m, "from": m.tile}
+		g.solid.erase(m.tile)
+		g.rebuild_astar()
+		m.visible = false
+		UI.sfx("click")
+		return
+	if g.pause_cells.has(tile):
+		carried = {"kind": "pause", "ref": null, "from": g.pause_room["tile"]}
+		g.remove_pause_nodes()
+		UI.sfx("click")
+
+func _drop() -> void:
+	if not valid:
+		UI.sfx("error")
+		return
+	if carried["kind"] == "machine":
+		g.put_machine(carried["ref"], tile)
+	else:
+		g.put_pause(tile)
+	carried = null
+	ghost.visible = false
+	ghost_pause.visible = false
+	UI.sfx("buy", 1.2, -6.0)
+	g.msg("Déplacé (gratuit).", UI.DIM)
+
+func _sell_at() -> void:
+	var m = g.machine_at(tile)
+	if m != null:
+		var v: float = ITEMS["machine"]["prix"] * RESELL
+		g.money += v
+		g.solid.erase(m.tile)
+		m.owned = false
+		m.refresh()
+		g.rebuild_astar()
+		g.msg("Machine revendue : +%d € (50 %%)." % int(v), UI.GOLD_L)
+		UI.sfx("coin")
+		return
+	if g.pause_cells.has(tile):
+		var v2: float = ITEMS["pause"]["prix"] * RESELL
+		g.money += v2
+		g.remove_pause_nodes()
+		g.pause_room = {}
+		g.pause_cells = []
+		g.msg("Salle de Pause revendue : +%d € (50 %%)." % int(v2), UI.GOLD_L)
+		UI.sfx("coin")

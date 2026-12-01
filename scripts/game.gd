@@ -63,6 +63,9 @@ var sign_letters: Array = []
 var flicker := 0.0
 var ob := Onboarding.new()
 var staff_nodes := {}
+var builder: Builder
+var pause_room := {}
+var pause_cells: Array = []
 var caisse_lock := 0
 var hint: Node2D
 
@@ -83,6 +86,8 @@ func _ready() -> void:
 		hud = load("res://scripts/hud.gd").new()
 		add_child(hud)
 		hud.setup(self)
+		builder = Builder.new()
+		builder.setup(self)
 		msg("Avant l'ouverture : éponge, répare, installe-toi. Les portes ouvrent quand tu le décides.", UI.GOLD_L)
 
 func _setup_onboarding() -> void:
@@ -225,6 +230,73 @@ func _add_prop(n: String, tile: Vector2i) -> void:
 	s.position = Vector2(tile.x * 32 + 16, tile.y * 32 + 29)
 	ents.add_child(s)
 
+func rebuild_astar() -> void:
+	_rebuild_astar()
+
+func machine_at(t: Vector2i):
+	for m in machines:
+		if m.owned and m.tile == t and m.visible:
+			return m
+	return null
+
+func free_machine():
+	for m in machines:
+		if not m.owned:
+			return m
+	return null
+
+func put_machine(m: Machine, t: Vector2i) -> void:
+	m.tile = t
+	m.position = Vector2(t.x * 32 + 16, t.y * 32 + 29)
+	m.visible = true
+	solid[t] = true
+	_rebuild_astar()
+
+func put_pause(t: Vector2i) -> void:
+	var s := Sprite2D.new()
+	s.texture = UI.tex("pause_room")
+	s.centered = false
+	s.position = Vector2(t.x * 32, t.y * 32)
+	s.z_index = -12
+	world.add_child(s)
+	pause_room = {"tile": t, "node": s}
+	pause_cells = [t, t + Vector2i(1, 0), t + Vector2i(0, 1), t + Vector2i(1, 1)]
+
+func remove_pause_nodes() -> void:
+	if pause_room.has("node"):
+		pause_room["node"].queue_free()
+	pause_cells = []
+
+func pause_spot() -> Vector2:
+	var t: Vector2i = pause_room["tile"]
+	return Vector2(t.x * 32 + 32, t.y * 32 + 40)
+
+# vrai si, avec ces cases en plus (extra) et sans celles-ci (removed), l'entrée atteint le comptoir, la file et toutes les machines
+func path_ok(extra: Array, removed: Array) -> bool:
+	var a := AStarGrid2D.new()
+	a.region = Rect2i(0, 0, 16, 12)
+	a.cell_size = Vector2(1, 1)
+	a.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
+	a.update()
+	for c in solid.keys():
+		if not removed.has(c):
+			a.set_point_solid(c, true)
+	for c in extra:
+		a.set_point_solid(c, true)
+	var start := Vector2i(7, 10)
+	var targets := [Vector2i(12, 8), Vector2i(12, 10)]
+	for m in machines:
+		if m.owned and m.visible and not removed.has(m.tile) and not extra.has(m.tile) or (m.owned and m.visible and false):
+			targets.append(Vector2i(m.tile.x, m.tile.y + 1))
+	for e in extra:
+		targets.append(Vector2i(e.x, e.y + 1))
+	for t in targets:
+		if a.is_point_solid(t) or a.is_point_solid(start):
+			return false
+		if a.get_id_path(start, t).is_empty():
+			return false
+	return true
+
 func _rebuild_astar() -> void:
 	astar = AStarGrid2D.new()
 	astar.region = Rect2i(0, 0, 16, 12)
@@ -262,7 +334,7 @@ func player_blocked(p: Vector2) -> bool:
 	return solid.has(c) or c == DOOR or c.x < 1 or c.x > 14 or c.y < 2 or c.y > 10
 
 func can_move() -> bool:
-	return phase != "faillite" and not minigame_open and not (hud != null and hud.bilan_open)
+	return phase != "faillite" and not (builder != null and builder.active) and not minigame_open and not (hud != null and hud.bilan_open)
 
 # ------------------------------------------------------------------ journée
 func _enter_prep(first := false) -> void:
@@ -756,8 +828,7 @@ func interactions(pos: Vector2) -> Array:
 		var mc: Vector2 = Vector2(m.tile.x * 32 + 16, m.tile.y * 32 + 48)
 		if m.owned and m.state == "broken":
 			out.append({"type": "repair", "pos": mc, "r": 30.0, "hold": 0.0, "ref": m, "prompt": "Réparer la machine %d" % (m.idx + 1)})
-		elif not m.owned:
-			out.append({"type": "buy", "pos": mc, "r": 30.0, "hold": 0.0, "ref": m, "prompt": "Acheter une machine (%d €)" % int(Data.g("machines.prix"))})
+
 	for p in puddles:
 		out.append({"type": "mop", "pos": center_of(p["tile"]), "r": 28.0, "hold": 1.5, "ref": p, "prompt": "Éponger la flaque"})
 	var best := []
@@ -790,22 +861,6 @@ func dialogue_calm(c: Client) -> void:
 	UI.sfx("ding")
 	_popup(c.position + Vector2(0, -30), "-20 %", UI.GREEN)
 	msg("Tu apaises le client par la parole.", UI.GREEN)
-
-func buy_machine(m: Machine) -> void:
-	var price: float = Data.g("machines.prix")
-	if money < price:
-		UI.sfx("error")
-		msg("Pas assez de trésorerie pour cette machine.", UI.RED)
-		return
-	money -= price
-	m.owned = true
-	m.state = "idle"
-	solid[m.tile] = true
-	_rebuild_astar()
-	m.refresh()
-	ob.amelioration = true
-	UI.sfx("buy")
-	msg("Machine %d installée (-%d €)." % [m.idx + 1, int(price)], UI.GOLD_L)
 
 func repair_machine(m: Machine, manual := true) -> void:
 	m.set_state("idle")
@@ -947,8 +1002,6 @@ func _actions(delta: float) -> void:
 	elif Input.is_action_just_pressed("interact"):
 		if o["type"] == "repair":
 			hud.open_repair(o["ref"])
-		elif o["type"] == "buy":
-			buy_machine(o["ref"])
 		elif o["type"] == "calm":
 			hud.modals.open_calm(o["ref"])
 

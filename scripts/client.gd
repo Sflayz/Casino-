@@ -34,8 +34,9 @@ func setup(game, prof: String, kk: float, b: float, p: float) -> void:
 	budget0 = b
 	pct = p
 	spr = Sprite2D.new()
-	spr.texture = UI.tex("char_" + prof)
-	spr.hframes = 13
+	look = "%s_%s" % [prof, ["a", "b", "c"][Data.rng.randi() % (3 if prof != "mauvais_perdant" else 2)]]
+	spr.texture = UI.tex("char_" + look)
+	spr.hframes = 23
 	spr.centered = false
 	spr.offset = Vector2(-16, -28)
 	add_child(spr)
@@ -84,24 +85,29 @@ func moving_step(dm: float) -> bool:
 	return path.is_empty()
 
 func _process(delta: float) -> void:
-	var f := facing * 2
+	var f := facing * 4
 	if state == S.PLAY:
-		f = 8 + int(Time.get_ticks_msec() / 260.0 + get_instance_id()) % 2
+		f = 16 + int(Time.get_ticks_msec() / 260.0 + get_instance_id()) % 2
 		if frust >= 85.0:
-			f = 11
+			f = 19
 	elif not path.is_empty():
-		anim += delta * 6.0 * minf(g.speed, 2)
-		f = facing * 2 + int(anim) % 2
+		anim += delta * 8.0 * minf(maxf(g.speed, 1), 2)
+		f = facing * 4 + int(anim) % 4
 	elif state == S.REFUSED or (frust >= 60.0 and state != S.LEAVE):
-		f = 11
+		f = 19
 	elif state == S.LEAVE and incident:
-		f = 11
+		f = 19
 	elif state == S.LEAVE and raison_sad:
-		f = 12
+		f = 20
 	spr.frame = f
 	queue_redraw()
 
 var raison_sad := false
+var look := ""
+var pend_mult := 0
+var pend_mise := 0.0
+var pend_combo: Array = []
+var turn_active := false
 
 func _draw() -> void:
 	if frust > 8.0 and state != S.REFUSED:
@@ -173,14 +179,23 @@ func _play(dm: float) -> void:
 	if budget < mise_min:
 		g.depart(self, "ruine")
 		return
+	if not turn_active:
+		var mise0: float = maxf(mise_min, round(pct * budget / m["mise_pas"]) * m["mise_pas"])
+		pend_mise = minf(mise0, budget)
+		pend_mult = g.roll()
+		pend_combo = Models.combo(machine.model, pend_mult, Data.rng)
+		machine.begin_turn(pend_combo)
+		turn_active = true
+	machine.turn_progress(turn_t / m["tour_minutes"])
 	if turn_t < m["tour_minutes"]:
 		_update_bubble()
 		return
 	turn_t -= m["tour_minutes"]
-	var mise: float = maxf(mise_min, round(pct * budget / m["mise_pas"]) * m["mise_pas"])
-	mise = minf(mise, budget)
-	var mult: int = g.roll()
+	turn_active = false
+	var mise: float = pend_mise
+	var mult: int = pend_mult
 	budget += mise * mult - mise
+	machine.end_turn(pend_combo, mise, mult)
 	g.on_turn(self, machine, mise, mult)
 	var pen_rtp: float = maxf(0.0, (m["rtp_ref"] - m["rtp"]) * 100.0) * fr["par_point_rtp"]
 	if mult == 0:

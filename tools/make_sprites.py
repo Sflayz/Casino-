@@ -67,7 +67,7 @@ def draw_char(pal, d, step=0, pose=None):
         skin = tuple(min(255, int(v * 1.0)) if i == 0 else int(v * 0.8) for i, v in enumerate(skin))
     # jambes
     if d in "du":
-        l_end, r_end = (28, 27) if step == 0 else (27, 28)
+        l_end, r_end = (28, 27) if step == 0 else ((27, 28) if step == 1 else (28, 28))
         rect(im, 13, 23, 15, l_end, pants)
         rect(im, 17, 23, 19, r_end, pants)
         rect(im, 13, l_end, 15, l_end, (30, 24, 30))
@@ -79,12 +79,14 @@ def draw_char(pal, d, step=0, pose=None):
         else:
             rect(im, 15, 23, 18, 28, pants)
         rect(im, 12 if step == 0 else 15, 28, 14 if step == 0 else 18, 28, (30, 24, 30))
+        if step == 2:
+            rect(im, 14, 23, 18, 28, pants)
     # corps
     rect(im, 11, 15, 20, 23, shirt)
     rect(im, 11, 22, 20, 23, dark)
     rect(im, 15, 15, 16, 22, shade(shirt, 1.12)) if d in "du" else None
     # bras
-    sw = 1 if step else 0
+    sw = 1 if step == 1 else 0
     if pose == "happy":
         rect(im, 8, 8, 10, 15, shirt)
         rect(im, 21, 8, 23, 15, shirt)
@@ -145,6 +147,37 @@ def draw_char(pal, d, step=0, pose=None):
         rect(im, 12, 5 + hy, 19, 8 + hy, hair)
         rect(im, 12, 8 + hy, 16, 12 + hy, hair)
         px(im, 18, 10 + hy, (24, 20, 30))
+    # accessoires
+    if pal.get("long") and d in "du":
+        rect(im, 11, 8 + hy, 12, 15 + hy, hair)
+        rect(im, 19, 8 + hy, 20, 15 + hy, hair)
+    if pal.get("long") and d in "lr":
+        rect(im, 17 if d == "l" else 12, 8 + hy, 19 if d == "l" else 14, 15 + hy, hair)
+    if pal.get("hat"):
+        hc = pal["hat"]
+        rect(im, 11, 4 + hy, 20, 6 + hy, hc)
+        rect(im, 12, 3 + hy, 19, 3 + hy, shade(hc, 1.15))
+        if d == "d":
+            rect(im, 11, 7 + hy, 20, 7 + hy, shade(hc, 0.7))
+        elif d == "l":
+            rect(im, 9, 7 + hy, 20, 7 + hy, shade(hc, 0.7))
+        elif d == "r":
+            rect(im, 11, 7 + hy, 22, 7 + hy, shade(hc, 0.7))
+    if pal.get("glasses") and d == "d":
+        for ex in (13, 17):
+            rect(im, ex, 9 + hy, ex + 2, 10 + hy, (190, 215, 235))
+            px(im, ex + 1, 10 + hy, (24, 20, 30))
+    if pal.get("tie") and d == "d" and pose != "play":
+        rect(im, 15, 15, 16, 19, pal["tie"])
+    if pal.get("apron") and d in "du":
+        rect(im, 12, 17, 19, 23, pal["apron"])
+    if pal.get("badge") and d == "d":
+        rect(im, 12, 16, 13, 17, pal["badge"])
+    if pose == "mop":
+        rect(im, 22, 10, 23, 26, (150, 110, 70))
+        mx = 18 + step * 3
+        rect(im, mx, 26, mx + 5, 28, (235, 235, 225))
+        rect(im, mx, 28, mx + 5, 28, (190, 190, 180))
     outline(im)
     # ombre
     sh = Image.new("RGBA", (T, T), (0, 0, 0, 0))
@@ -156,10 +189,11 @@ def draw_char(pal, d, step=0, pose=None):
 def char_sheet(name, pal):
     frames = []
     for d in "dulr":
-        for s in (0, 1):
+        for s in (0, 2, 1, 2):
             frames.append(draw_char(pal, d, s))
     frames += [draw_char(pal, "u", 0, "play"), draw_char(pal, "u", 1, "play")]
     frames += [draw_char(pal, "d", 0, "happy"), draw_char(pal, "d", 0, "angry"), draw_char(pal, "d", 0, "sad")]
+    frames += [draw_char(pal, "d", 0, "mop"), draw_char(pal, "d", 1, "mop")]
     sheet = Image.new("RGBA", (T * len(frames), T), (0, 0, 0, 0))
     for i, f in enumerate(frames):
         sheet.paste(f, (i * T, 0))

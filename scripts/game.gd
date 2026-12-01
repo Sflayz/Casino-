@@ -128,7 +128,7 @@ func _build_world() -> void:
 	ents.add_child(counter_spr)
 	_add_prop("plant", Vector2i(1, 2))
 	_add_prop("bin", Vector2i(14, 2))
-	var board := UI.nine("ui_panel_slim", Rect2(7 * 32 + 16 - 90, 12, 180, 44), 8)
+	var board := UI.nine("ui_panel_slim", Rect2(7 * 32 + 16 - 90, 4, 180, 40), 8)
 	board.z_index = -16
 	world.add_child(board)
 	var seq := ["C", "A", "S", "I", "N", "O"]
@@ -137,7 +137,7 @@ func _build_world() -> void:
 		ls.texture = UI.tex("logo_%s%s" % [seq[i], "_off" if seq[i] in ["A", "I"] else ""])
 		ls.centered = false
 		ls.scale = Vector2(0.5, 0.5)
-		ls.position = Vector2(7 * 32 + 16 - 86 + i * 28, 8)
+		ls.position = Vector2(7 * 32 + 16 - 86 + i * 28, 1)
 		ls.z_index = -15
 		world.add_child(ls)
 		sign_letters.append({"s": ls, "ch": seq[i]})
@@ -690,6 +690,9 @@ func _actions(delta: float) -> void:
 	if o["hold"] > 0.0:
 		if Input.is_action_pressed("interact"):
 			player.working = true
+			player.work_kind = o["type"]
+			if o["type"] == "mop":
+				player.facing = 0
 			work_progress += delta
 			if work_progress >= o["hold"]:
 				work_progress = 0.0

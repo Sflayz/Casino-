@@ -493,5 +493,18 @@
     },
     "frust_perte": 2.0,
     "frust_gain": -3.0
+  },
+  "extension1": {
+    "_note": "GDD v19 s6 : 5 000 EUR, salle 24x12, 10 slots (Petit Club). 'Chaque extension augmente le loyer et l'electricite' : valeurs HYPOTHESES.",
+    "prix": 5000,
+    "cols": 24,
+    "slots_supplementaires": [
+      15,
+      17,
+      19,
+      21
+    ],
+    "loyer_x": 1.4,
+    "electricite_mois": 40
   }
 }

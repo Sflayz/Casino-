@@ -338,6 +338,19 @@ func _roadmap_build() -> void:
 			g.msg("Remise en état terminée : le Taudis a meilleure mine.", UI.GOLD_L)
 			_roadmap_build())
 		rb.disabled = g.money < price or g.phase == "play" or g.phase == "closing"
+	_sec(body, "EXTENSION 1 : SALLE 24×12")
+	if GameManager.extension >= 1:
+		_note(body, "Faite : la salle fait 24×12 tuiles et accueille 10 machines. Loyer ×%.1f, électricité +%d €/mois." % [float(Data.g("extension1.loyer_x")), int(Data.g("extension1.electricite_mois"))], UI.GREEN)
+	elif t < 1:
+		_note(body, "Se débloque au palier 1 (Petit Club) : 5 000 €, 4 emplacements de machines en plus.", UI.DIM)
+	else:
+		var xp: int = int(Data.g("extension1.prix"))
+		_note(body, "La salle passe à 24×12 tuiles (10 machines possibles). Loyer ×%.1f et électricité +%d €/mois." % [float(Data.g("extension1.loyer_x")), int(Data.g("extension1.electricite_mois"))], UI.CREAM)
+		var xb := _btn(body, "Agrandir la salle : %d €" % xp, "gold", 260, func():
+			g.money -= xp
+			g.expand_room()
+			_roadmap_build())
+		xb.disabled = g.money < xp or g.phase != "prep"
 	if t < 4:
 		_sec(body, "POUR PASSER À : %s" % String(GameManager.TIER_NAMES[t + 1]).to_upper())
 		var rq: Array = Roadmap.reqs(g)

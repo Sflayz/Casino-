@@ -58,6 +58,7 @@ func save(slot: String, g, next_day := false) -> bool:
 		"difficulty": GameManager.difficulty,
 		"tier": GameManager.tier,
 		"renovated": GameManager.renovated,
+		"extension": GameManager.extension,
 		"mise_min": GameManager.mise_min_set,
 		"rtp_adj": GameManager.rtp_adj,
 		"day": day,
@@ -104,6 +105,7 @@ func load_slot(slot: String) -> bool:
 	GameManager.new_game(GameManager.difficulty)
 	GameManager.tier = int(d.get("tier", 0))
 	GameManager.renovated = bool(d.get("renovated", false))
+	GameManager.extension = 0          # remis à 1 par Game.expand_room() au chargement du monde
 	GameManager.mise_min_set = float(d.get("mise_min", GameManager.mise_min_set))
 	GameManager.rtp_adj = float(d.get("rtp_adj", 0.0))
 	GameManager.apply_machine_settings()
@@ -137,6 +139,8 @@ func apply_world(g) -> void:
 		return
 	var d := pending
 	pending = {}
+	if int(d.get("extension", 0)) >= 1:
+		g.expand_room(true)
 	for sm in d["machines"]:
 		var m: Machine = g.machines[int(sm["idx"])]
 		g.solid.erase(m.tile)

@@ -166,7 +166,7 @@ func _process(_d: float) -> void:
 
 func _draw() -> void:
 	for y in range(2, 11):
-		for x in range(1, 15):
+		for x in range(1, g.cols - 1):
 			draw_rect(Rect2(x * 32, y * 32, 32, 32), Color(1, 1, 1, 0.16), false, 1.0)
 	if tile.x >= 0:
 		draw_rect(Rect2(tile.x * 32, tile.y * 32, 32, 32), Color(1, 0.9, 0.5, 0.35) if tool != "sell" else Color(1, 0.3, 0.3, 0.35), false, 2.0)
@@ -192,7 +192,7 @@ func can_place(kind: String, t: Vector2i) -> bool:
 		own_cells = cells_of(carried["kind"], carried["from"])
 	var extra := cells_of(kind, t)
 	for c in extra:
-		if c.x < 1 or c.x > 14 or c.y < 2 or c.y > 10:
+		if c.x < 1 or c.x > g.cols - 2 or c.y < 2 or c.y > 10:
 			return false
 		if g.solid.has(c) and not own_cells.has(c):
 			return false
@@ -215,7 +215,7 @@ func can_place(kind: String, t: Vector2i) -> bool:
 	if kind == "wheel":
 		var spots: Array = g.wheel_spots(t)
 		for c in extra + spots:
-			if g.pause_cells.has(c) or c == Vector2i(7, 10) or (c.x == 12 and c.y >= 4) or c.x > 13:
+			if g.pause_cells.has(c) or c == Vector2i(7, 10) or (c.x == 12 and c.y >= 4) or c.x > g.cols - 3:
 				return false
 		for s in spots:
 			if s.y > 10 or (g.solid.has(s) and not own_cells.has(s)):
@@ -224,7 +224,7 @@ func can_place(kind: String, t: Vector2i) -> bool:
 	if kind == "bar":
 		var seats: Array = g.bar_seat_tiles(t).slice(0, 4)
 		var post := Vector2i(t.x + 4, t.y)
-		if post.x > 14 or g.solid.has(post):
+		if post.x > g.cols - 2 or g.solid.has(post):
 			return false
 		for c in extra + seats:
 			if g.pause_cells.has(c) or c == Vector2i(7, 10) or (c.x == 12 and c.y >= 4):

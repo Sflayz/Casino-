@@ -11,6 +11,7 @@ var mise_min_set := 5.0   # réglage joueur : mise minimale des machines
 var rtp_adj := 0.0        # réglage joueur : RTP -3 % .. +3 %
 var renovated := false   # « Remise en état » achetée (nettoyage + façade)
 var roue_cfg: Array = ["perdu", "perdu", "perdu", "perdu", "perdu", "perdu", "rejouer", "x2", "x2", "x2", "x2", "x2"]
+var extension := 0     # 0 = salle 16×12, 1 = Extension 1 (24×12)
 var tier := 0          # palier de progression (0 = Taudis) : débloqué par les étapes, pas par la note
 var settings := {"vol_master": 0.8, "vol_music": 0.7, "vol_sfx": 0.9, "slow_on_minigame": true, "rappels": true}
 const DIFFS := {
@@ -27,6 +28,7 @@ func new_game(d: String = "standard") -> void:
 	atm_fee = float(Data.g("atm.frais_defaut"))
 	atm_level = 0
 	tier = 0
+	extension = 0
 	renovated = false
 	roue_cfg = ["perdu", "perdu", "perdu", "perdu", "perdu", "perdu", "rejouer", "x2", "x2", "x2", "x2", "x2"]
 	mise_min_set = float(Data.g("machines.mise_min_defaut"))

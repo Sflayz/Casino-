@@ -32,6 +32,9 @@ func _ready() -> void:
 	if "--test-table" in args:
 		_test_table()
 		return
+	if "--test-ext" in args:
+		_test_ext()
+		return
 	if "--test-bar" in args:
 		_test_bar()
 		return
@@ -187,6 +190,9 @@ func _shot(args: PackedStringArray) -> void:
 		g._spawn_puddle()
 		if args.has("--sel"):
 			g.hud.sel_machine = g.machines[1]
+		if args.has("--ext"):
+			GameManager.tier = 1
+			g.expand_room(true)
 		if args.has("--table"):
 			g.put_table(Vector2i(4, 4))
 		if args.has("--wheel"):
@@ -916,4 +922,25 @@ func _test_table() -> void:
 	g.remove_table()
 	var r4: bool = not g.solid.has(Vector2i(5, 6))
 	print("FIN TEST TABLE : %s" % ("OK" if r0 and r1 and r2 and r3 and r4 else "ECHEC"))
+	get_tree().quit()
+
+
+func _test_ext() -> void:
+	GameManager.new_game("standard")
+	GameManager.tier = 1
+	var g := Game.new()
+	g.auto = true
+	g.speed = 0
+	add_child(g)
+	var loyer0: float = g.rent_mult()
+	g.expand_room(true)
+	var r0: bool = g.cols == 24 and g.solid.has(Vector2i(23, 5)) and not g.solid.has(Vector2i(15, 5)) and g.machines.size() == 10 and g.rent_mult() > loyer0
+	var path: Array = g.find_path(Vector2i(7, 10), Vector2i(21, 6))
+	var r1: bool = not path.is_empty()
+	var m: Machine = g.machines[9]
+	g.put_machine(m, Vector2i(21, 2))
+	m.owned = true
+	var r2: bool = g.solid.has(Vector2i(21, 2))
+	print("TEST extension : salle 24, 10 machines, loyer x%.1f, chemin jusqu'à l'aile=%s, machine dans l'aile=%s" % [g.rent_mult(), r1, r2])
+	print("FIN TEST EXT : %s" % ("OK" if r0 and r1 and r2 else "ECHEC"))
 	get_tree().quit()

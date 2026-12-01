@@ -351,7 +351,7 @@ func _update_inspector() -> void:
 		st = "EN PANNE"
 	elif m.occupant != null:
 		st = "en jeu"
-	var txt := "MACHINE n°%d\nRouillée 777\n\nÉtat : %s\nMise min : %d €\nRTP : %d %%\n" % [m.idx + 1, st, int(Data.g("machines.mise_min")), int(round(Data.g("machines.rtp") * 100.0))]
+	var txt := "MACHINE n°%d\nRouillée 777\n\nÉtat : %s\nMise min : %d €\nRTP : %d %%\n" % [m.idx + 1, st, int(Data.g("machines.mise_min")), int(round(float(Data.g("machines.rtp")) * 100.0))]
 	if m.occupant != null:
 		txt += "Mise : %d €" % int(m.occupant.pend_mise)
 	if not m.history.is_empty():

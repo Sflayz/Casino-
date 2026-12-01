@@ -619,5 +619,19 @@ func _test_road() -> void:
 	var r3: bool = g.leak_mult() == 2.0
 	print("TEST rénovation : fuites x%.1f -> %s" % [g.leak_mult(), "OK" if r3 else "ECHEC"])
 	ok = ok and r3
+	# réglages machines : RTP -3 % -> table recalée, mise min 25 -> options palier 1
+	GameManager.rtp_adj = -0.03
+	GameManager.apply_machine_settings()
+	g._build_table()
+	var prev := 0.0
+	var rtp_calc := 0.0
+	for e in g.cum_table:
+		rtp_calc += (e[0] - prev) * e[1]
+		prev = e[0]
+	var r4: bool = absf(rtp_calc - 0.89) < 0.002 and GameManager.mise_options().has(25.0)
+	print("TEST réglages : RTP recalculé %.3f (attendu 0,890), options mise %s -> %s" % [rtp_calc, str(GameManager.mise_options()), "OK" if r4 else "ECHEC"])
+	ok = ok and r4
+	GameManager.rtp_adj = 0.0
+	GameManager.apply_machine_settings()
 	print("FIN TEST FEUILLE DE ROUTE : %s" % ("OK" if ok else "ECHEC"))
 	get_tree().quit()

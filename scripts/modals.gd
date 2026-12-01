@@ -511,6 +511,33 @@ func _fin_build() -> void:
 			_btn(rb, "Tout rembourser", "gold", 130, func():
 				g.repay(em.debt)
 				_fin_build())
+	_sec(body, "RÉGLAGES DES MACHINES")
+	var edit: bool = g.phase == "prep"
+	var mr := _hbox(body, 6)
+	var ml := UI.label("Mise minimale", 1, UI.DIM)
+	ml.custom_minimum_size.x = 190 - 6
+	mr.add_child(ml)
+	for o in GameManager.mise_options():
+		var ov: float = float(o)
+		var mb := _btn(mr, "%d €" % int(ov), "red" if absf(GameManager.mise_min_set - ov) < 0.01 else "gold", 56, func():
+			GameManager.mise_min_set = ov
+			GameManager.apply_machine_settings()
+			_fin_build())
+		mb.disabled = not edit
+	var rr := _hbox(body, 6)
+	var rl := UI.label("RTP des machines", 1, UI.DIM)
+	rl.custom_minimum_size.x = 190 - 6
+	rr.add_child(rl)
+	var rmax: float = float(Data.g("machines.rtp_reglage_max"))
+	for stp in [-0.03, -0.02, -0.01, 0.0, 0.01, 0.02, 0.03]:
+		var sv: float = stp
+		var rb := _btn(rr, "%+d" % int(round(sv * 100.0)) if sv != 0.0 else "0", "red" if absf(GameManager.rtp_adj - sv) < 0.001 else "gold", 36, func():
+			GameManager.rtp_adj = sv
+			GameManager.apply_machine_settings()
+			g._build_table()
+			_fin_build())
+		rb.disabled = not edit or absf(sv) > rmax + 0.0001
+	_note(body, "RTP actuel : %.0f %%. Plus bas = plus de marge mais clients plus frustrés. Réglages modifiables avant l'ouverture. Mise trop haute = clients « trop cher » (perdus)." % (float(Data.g("machines.rtp")) * 100.0))
 	_sec(body, "JOURNÉE EN COURS")
 	var gains: float = g.st["mises"] - g.st["gains"]
 	_kv(body, "Recettes", Data.money(gains), UI.GREEN if gains >= 0.0 else UI.RED)

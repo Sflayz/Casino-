@@ -613,6 +613,11 @@ func _fin_build() -> void:
 		var bm := "Barman présent" if g.barman_present() else "FERMÉ : embauche un barman (F2)"
 		_kv(body, "État", bm, UI.GREEN if g.barman_present() else UI.RED)
 		_kv(body, "Verres servis", "%d   chiffre d'affaires : %d €   marge : %d €" % [g.st["bar_verres"], int(g.st["bar_ca"]), int(g.st["bar_marge"])])
+	if not g.table.is_empty():
+		_sec(body, "TABLE DE BLACKJACK")
+		var lv: int = g.croupier_level()
+		_kv(body, "État", "Croupier niveau %d en poste (avantage %d %%)" % [lv, int(round(float(Data.g("blackjack.edge")[lv - 1]) * 100.0))] if lv > 0 else "FERMÉE : embauche un croupier (F2)", UI.GREEN if lv > 0 else UI.RED)
+		_kv(body, "Mains jouées", "%d   gain net du casino : %d €" % [int(g.st["bj_mains"]), int(g.st["bj_net"])])
 	if has_atm:
 		_sec(body, "DISTRIBUTEUR")
 		_kv(body, "Retraits aujourd'hui", "%d  (%d €)   frais encaissés : %d €" % [g.st["atm_retraits"], int(g.st["atm_total"]), int(g.st["atm_frais"])])

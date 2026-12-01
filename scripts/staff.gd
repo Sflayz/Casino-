@@ -15,6 +15,8 @@ const SPEED := 85.0
 func _post() -> Vector2:
 	if e["role"] == "barman" and not g.bar.is_empty():
 		return g.bar_post()
+	if e["role"] == "croupier" and not g.table.is_empty():
+		return g.table_post()
 	return POSTS.get(e["role"], POSTS["caissier"])
 const POSTS := {"caissier": Vector2(12 * 32 + 16, 10 * 32 + 16), "technicien": Vector2(14 * 32 + 16, 10 * 32 + 16), "entretien": Vector2(2 * 32 + 16, 10 * 32 + 16)}
 

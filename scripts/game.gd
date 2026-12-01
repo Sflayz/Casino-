@@ -69,6 +69,8 @@ var builder: Builder
 var pause_room := {}
 var pause_cells: Array = []
 var bar := {}              # {"tile": Vector2i, "nodes": Array}
+var table := {}            # table de Blackjack : {"tile", "nodes"}
+var table_occ := {}
 var wheel := {}            # {"tile": Vector2i, "nodes": Array, "disc": Sprite2D}
 var wheel_occ = null
 var bar_occ := {}          # case de siège -> client
@@ -348,6 +350,118 @@ func atm_withdraw(a: Atm, c: Client) -> void:
 	_popup(a.position + Vector2(0, -50), "Ticket %d €" % int(amount - fee), UI.CYAN, 1)
 	if Data.rng.randf() < float(Data.g("atm.panne_par_retrait")) * GameManager.diff()["pannes"]:
 		a.break_down()
+
+# ------------------------------------------------------------------ table de Blackjack (J5)
+func table_cells(t: Vector2i) -> Array:
+	var out: Array = []
+	for i in 3:
+		for j in 2:
+			out.append(Vector2i(t.x + i, t.y + j))
+	return out
+
+func table_seat_tiles(t: Vector2i) -> Array:
+	return [Vector2i(t.x, t.y + 2), Vector2i(t.x + 1, t.y + 2), Vector2i(t.x + 2, t.y + 2), Vector2i(t.x - 1, t.y + 1), Vector2i(t.x + 3, t.y + 1)]
+
+func table_post() -> Vector2:
+	var t: Vector2i = table["tile"]
+	return Vector2((t.x + 1) * 32 + 16, (t.y - 1) * 32 + 16)
+
+func put_table(t: Vector2i) -> void:
+	var s := Sprite2D.new()
+	s.texture = UI.tex("table_bj")
+	s.centered = false
+	s.position = Vector2(t.x * 32, t.y * 32)
+	s.z_index = -9
+	world.add_child(s)
+	table = {"tile": t, "nodes": [s]}
+	for c in table_cells(t):
+		solid[c] = true
+	_rebuild_astar()
+
+func remove_table() -> void:
+	if table.is_empty():
+		return
+	for n in table["nodes"]:
+		n.queue_free()
+	for c in table_cells(table["tile"]):
+		solid.erase(c)
+	table = {}
+	table_occ.clear()
+	_rebuild_astar()
+
+# Niveau du croupier en poste (0 = table fermée).
+func croupier_level() -> int:
+	if table.is_empty():
+		return 0
+	for s in staff_nodes.values():
+		if is_instance_valid(s) and s.e["role"] == "croupier" and s.state == "idle" and not StaffManager.exhausted(s.e):
+			return int(s.e["niveau"])
+	return 0
+
+func _table_free_seat():
+	for s in table_seat_tiles(table["tile"]):
+		var o = table_occ.get(s, null)
+		if o == null or not is_instance_valid(o) or o.state != Client.S.TABLE:
+			return s
+	return null
+
+func try_table(c: Client) -> bool:
+	if table.is_empty() or c.state != Client.S.PLAY or c.table_refused or phase != "play":
+		return false
+	var b: Dictionary = Data.g("blackjack")
+	if c.budget < float(b["budget_min"]) or croupier_level() == 0:
+		return false
+	if Data.rng.randf() >= float(b["proba_visite"].get(c.profil, 0.2)):
+		c.table_refused = true
+		return false
+	var seat = _table_free_seat()
+	if seat == null:
+		return false
+	if c.machine != null:
+		if c.machine.occupant == c:
+			c.machine.occupant = null
+			if c.machine.state != "broken":
+				c.machine.set_state("idle")
+		c.machine = null
+	c.state = Client.S.TABLE
+	c.turn_active = false
+	c.table_seat = seat
+	c.hands_left = Data.rng.randi_range(int(b["mains"][0]), int(b["mains"][1]))
+	c.hand_t = 0.0
+	table_occ[seat] = c
+	c.set_bubble(-1)
+	c.go_to(seat)
+	return true
+
+func table_hand(c: Client) -> void:
+	var b: Dictionary = Data.g("blackjack")
+	var lvl := croupier_level()
+	if lvl == 0:
+		c.hands_left = 0
+	else:
+		var cap: float = float(b["mise_max"][lvl - 1])
+		var bet: float = clampf(round(c.budget * Data.rng.randf_range(float(b["mise_pct"][0]), float(b["mise_pct"][1])) / 5.0) * 5.0, float(b["mise_min"]), cap)
+		if bet > c.budget:
+			c.hands_left = 0
+		else:
+			var edge: float = float(b["edge"][lvl - 1])
+			var win: bool = Data.rng.randf() < (1.0 - edge) / 2.0
+			c.budget += bet if win else -bet
+			money += -bet if win else bet
+			st["bj_mains"] += 1
+			st["bj_net"] += -bet if win else bet
+			c.frust = clampf(c.frust + float(b["frust_gain"] if win else b["frust_perte"]), 0.0, 100.0)
+			if bet >= 50.0:
+				_popup(c.position + Vector2(0, -34), "%s%d €" % ["+" if win else "-", int(bet)], UI.GOLD_L if win else UI.DIM, 1)
+			c.hands_left -= 1
+	c.hand_t = 0.0
+	if c.hands_left <= 0:
+		table_occ.erase(c.table_seat)
+		c.table_refused = true
+		c.state = Client.S.LOBBY
+		c.wait_start = t
+		lobby.append(c)
+		_lobby_wander(c)
 
 # ------------------------------------------------------------------ roue (J6)
 func wheel_cells(t: Vector2i) -> Array:
@@ -1329,7 +1443,7 @@ func _end_day() -> void:
 	var cf: Dictionary = Data.g("charges")
 	var couts: float = GameManager.diff()["couts"]
 	var loyer: float = cf["loyer_mois"] * couts
-	var elec: float = n * float(Data.g("machines.electricite_mois")) + atms.size() * float(Data.g("atm.electricite_mois")) + (float(Data.g("bar.electricite_mois")) if not bar.is_empty() else 0.0) + (float(Data.g("roue.electricite_mois")) if not wheel.is_empty() else 0.0)
+	var elec: float = n * float(Data.g("machines.electricite_mois")) + atms.size() * float(Data.g("atm.electricite_mois")) + (float(Data.g("bar.electricite_mois")) if not bar.is_empty() else 0.0) + (float(Data.g("roue.electricite_mois")) if not wheel.is_empty() else 0.0) + (float(Data.g("blackjack.electricite_mois")) if not table.is_empty() else 0.0)
 	var prov: float = (loyer + elec) / cf["jours_par_mois"]          # provision journalière (indicateur et simu)
 	var brut: float = st["mises"] - st["gains"] + st["atm_frais"]
 	var salaires: float = StaffManager.daily_salaries() * couts
@@ -1407,7 +1521,7 @@ func _settle_debt(base: float) -> void:
 	em.warned_deficit = false
 
 func casino_value() -> float:
-	return EconomyManager.valeur_casino(n_owned(), not pause_room.is_empty()) + atms.size() * float(Data.g("atm.prix")) + (float(Data.g("bar.prix")) if not bar.is_empty() else 0.0) + (float(Data.g("roue.prix")) if not wheel.is_empty() else 0.0)
+	return EconomyManager.valeur_casino(n_owned(), not pause_room.is_empty()) + atms.size() * float(Data.g("atm.prix")) + (float(Data.g("bar.prix")) if not bar.is_empty() else 0.0) + (float(Data.g("roue.prix")) if not wheel.is_empty() else 0.0) + (float(Data.g("blackjack.prix")) if not table.is_empty() else 0.0)
 
 func _check_gameover(base: float) -> void:
 	var em := EconomyManager

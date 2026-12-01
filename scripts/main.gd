@@ -29,6 +29,9 @@ func _ready() -> void:
 	if "--test-care" in args:
 		_test_care()
 		return
+	if "--test-table" in args:
+		_test_table()
+		return
 	if "--test-bar" in args:
 		_test_bar()
 		return
@@ -184,6 +187,10 @@ func _shot(args: PackedStringArray) -> void:
 		g._spawn_puddle()
 		if args.has("--sel"):
 			g.hud.sel_machine = g.machines[1]
+		if args.has("--table"):
+			g.put_table(Vector2i(4, 4))
+		if args.has("--wheel"):
+			g.put_wheel(Vector2i(10, 5))
 		if args.has("--bar"):
 			g.put_bar(Vector2i(3, 6))
 		if args.has("--atm"):
@@ -866,4 +873,47 @@ func _test_care() -> void:
 	print("TEST entretien : soin max atteint %.2f (attendu > 0.9) -> %s" % [care_max, "OK" if care_max > 0.9 else "ECHEC"])
 	print("TEST présence : personnel (même 'nuit') en salle toute la journée -> %s" % ("OK" if not gone_early else "ECHEC"))
 	print("FIN TEST CARE : %s" % ("OK" if care_max > 0.9 and not gone_early else "ECHEC"))
+	get_tree().quit()
+
+
+func _test_table() -> void:
+	GameManager.new_game("standard")
+	GameManager.tier = 1
+	var g := Game.new()
+	g.auto = true
+	g.speed = 0
+	add_child(g)
+	g.put_table(Vector2i(4, 5))
+	var r0: bool = g.solid.has(Vector2i(5, 6)) and g.table_seat_tiles(Vector2i(4, 5)).size() == 5
+	StaffManager.roster.append({"id": 61, "nom": "Cro", "role": "croupier", "niveau": 2, "trait": "rapide", "shift": "jour", "energie": 100.0, "absent": 0})
+	g.open_doors()
+	g.arrivals.clear()
+	for i in 120:
+		g.step(0.5)
+		if g.croupier_level() > 0:
+			break
+	var r1: bool = g.croupier_level() == 2
+	var c := Client.new()
+	g.ents.add_child(c)
+	c.setup(g, "habitue", 1.0, 400.0, 0.03)
+	c.position = Vector2(8 * 32 + 16, 8 * 32 + 16)
+	g.clients.append(c)
+	var m: Machine = g.machines[0]
+	c.machine = m
+	m.occupant = c
+	m.set_state("active")
+	c.state = Client.S.PLAY
+	c.started = true
+	Data.P["blackjack"]["proba_visite"]["habitue"] = 1.0
+	var r2: bool = g.try_table(c) and c.state == Client.S.TABLE and m.occupant == null
+	var tot0: float = g.money + c.budget
+	for i in 1500:
+		g.step(0.5)
+		if c.state != Client.S.TABLE:
+			break
+	var r3: bool = c.state != Client.S.TABLE and int(g.st["bj_mains"]) >= 6 and absf((g.money + c.budget) - tot0) < 0.01
+	print("TEST table : posée=%s croupier=%s client assis=%s mains=%d argent conservé=%s" % [r0, r1, r2, int(g.st["bj_mains"]), r3])
+	g.remove_table()
+	var r4: bool = not g.solid.has(Vector2i(5, 6))
+	print("FIN TEST TABLE : %s" % ("OK" if r0 and r1 and r2 and r3 and r4 else "ECHEC"))
 	get_tree().quit()

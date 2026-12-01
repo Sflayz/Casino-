@@ -35,6 +35,9 @@ func _ready() -> void:
 	if "--test-ext" in args:
 		_test_ext()
 		return
+	if "--test-pok" in args:
+		_test_pok()
+		return
 	if "--test-roul" in args:
 		_test_roul()
 		return
@@ -233,6 +236,9 @@ func _shot(args: PackedStringArray) -> void:
 			g.buy_revet("murs")
 			g.put_bin(Vector2i(3, 6), "plante")
 			g.put_bin(Vector2i(10, 8), "statue")
+		if args.has("--pok"):
+			GameManager.tier = 2
+			g.put_pok(Vector2i(3, 8))
 		if args.has("--roul"):
 			GameManager.tier = 2
 			g.put_roul(Vector2i(3, 5))
@@ -1222,4 +1228,61 @@ func _test_roul() -> void:
 	DirAccess.remove_absolute(SaveManager.path("3"))
 	print("TEST roulette sauvegarde : %s" % r5)
 	print("FIN TEST ROUL : %s" % ("OK" if r0 and r1 and r2 and r3 and r4 and r5 else "ECHEC"))
+	get_tree().quit()
+
+
+func _test_pok() -> void:
+	GameManager.new_game("standard")
+	GameManager.tier = 2
+	var g := Game.new()
+	g.speed = 0
+	add_child(g)
+	g.put_table(Vector2i(2, 4))
+	g.put_roul(Vector2i(6, 4))
+	g.put_pok(Vector2i(2, 8))
+	var r0: bool = g.pok_cells(Vector2i(2, 8)).size() == 6 and g.pok_seat_tiles(Vector2i(2, 8)).size() == 6
+	print("TEST poker posé : 6 cases, 6 places -> %s" % r0)
+	for i in 3:
+		StaffManager.roster.append({"id": 90 + i, "nom": "C%d" % i, "role": "croupier", "niveau": 1, "trait": "rapide", "shift": "jour", "energie": 100.0, "absent": 0})
+	g.open_doors()
+	g.arrivals.clear()
+	g._sync_staff()
+	for k in 40:
+		await get_tree().process_frame
+	var r1: bool = g.croupier_level("bj") == 1 and g.croupier_level("roul") == 1 and g.croupier_level("pok") == 1
+	print("TEST 3 croupiers : bj/roul/pok = %d/%d/%d -> %s" % [g.croupier_level("bj"), g.croupier_level("roul"), g.croupier_level("pok"), r1])
+	var c := Client.new()
+	g.ents.add_child(c)
+	c.setup(g, "habitue", 1.0, 800.0, 0.03)
+	c.position = Vector2(5 * 32 + 16, 12 * 32 + 16)
+	g.clients.append(c)
+	var m: Machine = g.machines[0]
+	c.machine = m
+	m.occupant = c
+	m.set_state("active")
+	c.state = Client.S.PLAY
+	c.started = true
+	Data.P["poker"]["proba_visite"]["habitue"] = 1.0
+	var m0: float = g.money
+	var b0: float = c.budget
+	var r3: bool = g.try_pok(c) and c.state == Client.S.TABLE and c.table_kind == "pok"
+	var guard := 0
+	while c.state == Client.S.TABLE and guard < 3000:
+		await get_tree().process_frame
+		guard += 1
+		c.hand_t += 4.0 if c.path.is_empty() else 0.0
+	var rake: float = g.money - m0
+	var r4: bool = c.state != Client.S.TABLE and int(g.st["pok_mains"]) >= 5 and rake > 0.0 and absf(rake - float(g.st["pok_net"])) < 0.01
+	print("TEST poker : mains=%d rake=%.1f budget %.0f->%.0f -> %s" % [int(g.st["pok_mains"]), rake, b0, c.budget, r4])
+	var saved := SaveManager.save("3", g)
+	g.queue_free()
+	GameManager.new_game("standard")
+	var loaded := SaveManager.load_slot("3")
+	var g2 := Game.new()
+	g2.speed = 0
+	add_child(g2)
+	var r5: bool = saved and loaded and not g2.pok.is_empty() and g2.pok["tile"] == Vector2i(2, 8)
+	DirAccess.remove_absolute(SaveManager.path("3"))
+	print("TEST poker sauvegarde : %s" % r5)
+	print("FIN TEST POK : %s" % ("OK" if r0 and r1 and r3 and r4 and r5 else "ECHEC"))
 	get_tree().quit()

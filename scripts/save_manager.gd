@@ -70,6 +70,7 @@ func save(slot: String, g, next_day := false) -> bool:
 		"machines": ms,
 		"pause_room": pr,
 		"bins": g.bins_extra.map(func(b): return [b["tile"].x, b["tile"].y, b["kind"]]),
+		"pok": null if g.pok.is_empty() else [g.pok["tile"].x, g.pok["tile"].y],
 		"roul": null if g.roul.is_empty() else [g.roul["tile"].x, g.roul["tile"].y],
 		"table": null if g.table.is_empty() else [g.table["tile"].x, g.table["tile"].y],
 		"roue": null if g.wheel.is_empty() else [g.wheel["tile"].x, g.wheel["tile"].y],
@@ -171,6 +172,8 @@ func apply_world(g) -> void:
 	GameManager.roue_cfg = d.get("roue_cfg", GameManager.roue_cfg)
 	for sb in d.get("bins", []):
 		g.put_bin(Vector2i(int(sb[0]), int(sb[1])), String(sb[2]) if sb.size() > 2 else "bin")
+	if d.get("pok", null) != null:
+		g.put_pok(Vector2i(int(d["pok"][0]), int(d["pok"][1])))
 	if d.get("roul", null) != null:
 		g.put_roul(Vector2i(int(d["roul"][0]), int(d["roul"][1])))
 	if d.get("table", null) != null:

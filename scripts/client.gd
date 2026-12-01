@@ -17,6 +17,7 @@ var wheel_spins := 0
 var table_seat := Vector2i(-1, -1)
 var table_refused := false
 var roul_refused := false
+var pok_refused := false
 var table_kind := "bj"
 var hands_left := 0
 var hand_t := 0.0
@@ -201,7 +202,10 @@ func tick(dm: float) -> void:
 		S.TABLE:
 			if moving_step(dm):
 				hand_t += dm
-				if table_kind == "roul":
+				if table_kind == "pok":
+					if hand_t >= float(Data.g("poker.main_min")):
+						g.pok_spin(self)
+				elif table_kind == "roul":
 					if hand_t >= float(Data.g("roulette.main_min")):
 						g.roul_spin(self)
 				elif hand_t >= float(Data.g("blackjack.main_min")):
@@ -258,7 +262,7 @@ func _play(dm: float) -> void:
 		if not g.try_atm(self):
 			g.depart(self, "ruine")
 		return
-	if not turn_active and (g.try_bar(self) or g.try_wheel(self) or g.try_table(self) or g.try_roul(self)):
+	if not turn_active and (g.try_bar(self) or g.try_wheel(self) or g.try_table(self) or g.try_roul(self) or g.try_pok(self)):
 		return
 	if not turn_active:
 		var mise0: float = maxf(mise_min, round(pct * mise_mult * budget / m["mise_pas"]) * m["mise_pas"])

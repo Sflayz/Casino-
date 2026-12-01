@@ -168,7 +168,7 @@ func setup(game) -> void:
 	var bt := UI.label("CONSTRUIRE", 2, UI.GOLD)
 	bt.position = Vector2(760, 60)
 	build_panel.add_child(bt)
-	var entries := [["machine", "Machine Rouillée", "350 €"], ["pause", "Salle de Pause", "1 200 €"], ["atm", "Distributeur", "1 200 €"], ["bar", "Bar", "3 000 €"], ["wheel", "Roue", "2 500 €"], ["table", "Blackjack", "3 500 €"], ["roul", "Roulette", "7 500 €"], ["bin", "Poubelle", "120 €"], ["plante", "Plante +5 pts", "150 €"], ["statue", "Statue +15 pts", "600 €"]]
+	var entries := [["machine", "Machine Rouillée", "350 €"], ["pause", "Salle de Pause", "1 200 €"], ["atm", "Distributeur", "1 200 €"], ["bar", "Bar", "3 000 €"], ["wheel", "Roue", "2 500 €"], ["table", "Blackjack", "3 500 €"], ["roul", "Roulette", "7 500 €"], ["pok", "Poker", "5 000 €"], ["bin", "Poubelle", "120 €"], ["plante", "Plante +5 pts", "150 €"], ["statue", "Statue +15 pts", "600 €"]]
 	var by := 92
 	for en in entries:
 		var b := UI.small_button("%s  %s" % [en[1], en[2]], "gold", Vector2(176, 24))
@@ -486,6 +486,10 @@ func set_build_mode(on: bool) -> void:
 		var unlocked: bool = GameManager.tier >= 1
 		build_btns["atm"].disabled = not unlocked
 		build_btns["atm"].text = "Distributeur  1 200 €" if unlocked else "Distributeur (palier 1)"
+	if build_btns.has("pok"):
+		var pu: bool = GameManager.tier >= 2
+		build_btns["pok"].disabled = not pu
+		build_btns["pok"].text = "Poker  5 000 €" if pu else "Poker (palier 2)"
 	if build_btns.has("roul"):
 		var ru: bool = GameManager.tier >= 2
 		build_btns["roul"].disabled = not ru

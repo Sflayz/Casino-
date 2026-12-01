@@ -756,5 +756,30 @@
     },
     "frust_perte": 2.0,
     "frust_gain": -3.0
+  },
+  "poker": {
+    "_note": "GDD v19 s4C : Poker Texas Hold'em 3x2, 5 000 EUR, 6 joueurs, 15 mains/h, mises 25-500, rake 5-10 % (zero risque pour la banque), 75 EUR/mois, palier 2. HYPOTHESES : rake 7,5 %, mise 3-8 % du budget, 5-10 mains par visite, probas de visite, frustration.",
+    "prix": 5000,
+    "electricite_mois": 75,
+    "main_min": 4.0,
+    "rake": 0.075,
+    "mise_pct": [
+      0.03,
+      0.08
+    ],
+    "mise_min": 25,
+    "mise_max": 500,
+    "mains": [
+      5,
+      10
+    ],
+    "budget_min": 300,
+    "proba_visite": {
+      "curieux": 0.03,
+      "habitue": 0.35,
+      "mauvais_perdant": 0.3
+    },
+    "frust_perte": 3.0,
+    "frust_gain": -3.0
   }
 }
